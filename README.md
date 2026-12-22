@@ -50,7 +50,13 @@ Mở `include/secrets.h` và điền:
 ```powershell
 pio run -t upload -t monitor
 ```
-*(Lệnh Serial hỗ trợ: `wifi` đổi mạng Wi-Fi, `info` xem trạng thái, `beep` test còi, `sim18` giả lập 18:30, `simoff` về giờ thật NTP, `auto` / `arm` / `disarm`.)*
+*(Lệnh Serial hỗ trợ: `setup`/`ap` bật Wi-Fi Captive Portal `SmartHome-Setup`, `wifi` đổi mạng Wi-Fi, `mqtt <IP>` đổi IP broker, `scanmqtt` quét broker cổng `1883`, `info` xem trạng thái, `beep` test còi, `sim18` giả lập 18:30, `simoff` về giờ thật NTP, `auto` / `arm` / `disarm`.)*
+
+### Cấu hình Wi-Fi & MQTT nhanh trên điện thoại (`SmartHome-Setup`)
+Không cần nạp lại code khi đổi mạng (VD: mang lên trường):
+1. **Nhấn giữ nút `GPIO 5` trong 4 giây** (hoặc gõ `setup` trên Serial Monitor) — đèn RGB nhấp nháy **xanh dương**.
+2. Dùng điện thoại kết nối Wi-Fi **`SmartHome-Setup`** (không mật khẩu).
+3. Trình duyệt tự mở trang cấu hình `http://192.168.4.1` → chọn Wi-Fi **2.4GHz**, nhập mật khẩu & **IP laptop (MQTT Broker)** → bấm **Lưu & Khởi động lại**.
 
 ### Bước 3: Chạy Mosquitto MQTT & Web Dashboard
 Đảm bảo **Mosquitto** đang chạy trên cổng `1883`, cài thư viện `paho-mqtt` nếu laptop chưa có:

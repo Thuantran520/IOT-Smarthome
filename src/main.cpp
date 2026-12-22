@@ -5,6 +5,8 @@
 #include <Arduino.h>
 #include <Wire.h>
 #include <WiFi.h>
+#include <WebServer.h>
+#include <DNSServer.h>
 #include <time.h>
 #include <Preferences.h>
 #include <PubSubClient.h>
@@ -22,6 +24,13 @@ bool lcdOk = false;
 WiFiClient wifiClient;
 PubSubClient mqttClient(wifiClient);
 Preferences prefs;
+WebServer portalServer(80);
+DNSServer dnsServer;
+
+bool portalActive = false;
+unsigned long btnHoldStartAt = 0;
+bool btnHoldTriggered = false;
+unsigned long portalRestartAt = 0;
 
 String wifiSsid = WIFI_SSID;
 String wifiPass = WIFI_PASS;
@@ -315,6 +324,118 @@ void scanMqttBroker() {
   Serial.println("[MQTT-SCAN] Khong tim thay broker nao. Hay dam bao Mosquitto dang chay & mo port 1883.");
 }
 
+void startSetupPortal();
+void stopSetupPortal();
+
+void handlePortalRoot() {
+  int n = WiFi.scanNetworks();
+  String opts = "";
+  for (int i = 0; i < n && i < 15; i++) {
+    String ss = WiFi.SSID(i);
+    if (!ss.length()) continue;
+    String esc = ss;
+    esc.replace("'", "");
+    esc.replace("\"", "");
+    opts += "<button type='button' class='w' onclick=\"document.getElementById('s').value='" + esc + "'\">";
+    opts += esc + " <span>" + String((long)WiFi.RSSI(i)) + " dBm</span></button>";
+  }
+  WiFi.scanDelete();
+  if (!opts.length()) opts = "<p style='color:#94a3b8;font-size:13px'>Khong thay Wi-Fi 2.4GHz. Bam Quet lai.</p>";
+
+  String html =
+    "<!DOCTYPE html><html lang='vi'><head><meta charset='utf-8'>"
+    "<meta name='viewport' content='width=device-width,initial-scale=1'>"
+    "<title>SmartHome Setup</title>"
+    "<style>body{background:#090d16;color:#f1f5f9;font-family:sans-serif;padding:16px;margin:0}"
+    ".c{max-width:420px;margin:0 auto;background:#131a29;border:1px solid #243147;border-radius:16px;padding:18px}"
+    "h2{margin:0 0 6px;color:#22d3ee}p{margin:0 0 12px;color:#94a3b8;font-size:13px}"
+    "label{display:block;font-size:12px;color:#94a3b8;margin:10px 0 4px}"
+    "input{width:100%;box-sizing:border-box;padding:11px;border-radius:10px;border:1px solid #334155;background:#0b101b;color:#fff;font-size:15px}"
+    ".w{width:100%;display:flex;justify-content:space-between;background:#1a2336;color:#e2e8f0;border:1px solid #2c3a54;border-radius:10px;padding:10px;margin:5px 0;font-size:14px;cursor:pointer}"
+    ".w span{color:#38bdf8;font-size:12px}"
+    ".btn{width:100%;padding:12px;border:none;border-radius:12px;background:#06b6d4;color:#052028;font-weight:700;font-size:15px;margin-top:14px;cursor:pointer}"
+    ".btn2{background:#1f2937;color:#cbd5e1;margin-top:8px}</style></head><body><div class='c'>"
+    "<h2>SmartHome Wi-Fi Setup</h2><p>Chon mang 2.4GHz va nhap IP may tinh chay Mosquitto</p>"
+    + opts +
+    "<form method='POST' action='/save'>"
+    "<label>Ten Wi-Fi (SSID)</label><input id='s' name='ssid' value='" + wifiSsid + "' required>"
+    "<label>Mat khau Wi-Fi</label><input name='pass' type='password' placeholder='De trong neu mang mo'>"
+    "<label>IP MQTT Broker (Laptop / PC)</label><input name='mqtt' value='" + mqttHost + "' required>"
+    "<button class='btn' type='submit'>Luu &amp; Ket Noi</button></form>"
+    "<button class='btn btn2' onclick=\"location.href='/'\">Quet lai Wi-Fi</button>"
+    "<button class='btn btn2' onclick=\"location.href='/exit'\">Thoat Setup</button>"
+    "</div></body></html>";
+  portalServer.send(200, "text/html; charset=utf-8", html);
+}
+
+void handlePortalSave() {
+  String ns = portalServer.arg("ssid");
+  String np = portalServer.arg("pass");
+  String nm = portalServer.arg("mqtt");
+  ns.trim();
+  nm.trim();
+  if (ns.length() > 0) {
+    wifiSsid = ns;
+    wifiPass = np;
+    if (nm.length() >= 7) mqttHost = nm;
+    prefs.begin("wifi-cfg", false);
+    prefs.putString("ssid", wifiSsid);
+    prefs.putString("pass", wifiPass);
+    prefs.putString("mqtt", mqttHost);
+    prefs.end();
+    Serial.printf("[PORTAL] Da luu WiFi='%s' | MQTT='%s' -> Khoi dong lai...\n", wifiSsid.c_str(), mqttHost.c_str());
+  }
+  portalServer.send(200, "text/html; charset=utf-8",
+    "<!DOCTYPE html><html><meta charset='utf-8'><meta name='viewport' content='width=device-width,initial-scale=1'>"
+    "<body style='background:#090d16;color:#6ee7b7;font-family:sans-serif;text-align:center;padding:40px'>"
+    "<h2>Da luu cau hinh!</h2><p style='color:#cbd5e1'>ESP32-S3 dang khoi dong lai va ket noi vao <b>" + wifiSsid + "</b>.</p></body></html>");
+  portalRestartAt = millis() + 1200;
+}
+
+void startSetupPortal() {
+  if (portalActive) return;
+  portalActive = true;
+  portalRestartAt = 0;
+  mqttClient.disconnect();
+  WiFi.mode(WIFI_AP_STA);
+  WiFi.softAP("SmartHome-Setup");
+  IPAddress apIP = WiFi.softAPIP();
+  dnsServer.start(53, "*", apIP);
+
+  portalServer.on("/", HTTP_GET, handlePortalRoot);
+  portalServer.on("/save", HTTP_POST, handlePortalSave);
+  portalServer.on("/exit", HTTP_GET, []() {
+    portalServer.send(200, "text/plain", "Dang thoat setup...");
+    stopSetupPortal();
+  });
+  portalServer.onNotFound(handlePortalRoot); // Captive portal redirect cho iOS/Android
+  portalServer.begin();
+
+  triggerShortBeep(180);
+  if (lcdOk && lcd) {
+    lcd->clear();
+    lcd->setCursor(0, 0);
+    lcd->print("WiFi:SmartHome  ");
+    lcd->setCursor(0, 1);
+    lcd->print("IP: 192.168.4.1 ");
+  }
+  Serial.printf("[PORTAL] Bat che do cai dat! Ket noi Wi-Fi 'SmartHome-Setup' -> http://%s\n",
+                apIP.toString().c_str());
+}
+
+void stopSetupPortal() {
+  if (!portalActive) return;
+  portalActive = false;
+  dnsServer.stop();
+  portalServer.stop();
+  WiFi.softAPdisconnect(true);
+  WiFi.mode(WIFI_STA);
+  WiFi.begin(wifiSsid.c_str(), wifiPass.c_str());
+  lastWiFiAttempt = millis();
+  wasWifiConnected = false;
+  Serial.println("[PORTAL] Da tat che do setup -> quay lai che do binh thuong.");
+}
+
 void handleSerial() {
   while (Serial.available()) {
     char c = (char)Serial.read();
@@ -323,6 +444,8 @@ void handleSerial() {
       serialBuf.trim();
       if (serialBuf.equalsIgnoreCase("wifi") || serialBuf.equalsIgnoreCase("w")) {
         runInteractiveWifiSetup();
+      } else if (serialBuf.equalsIgnoreCase("setup") || serialBuf.equalsIgnoreCase("ap")) {
+        startSetupPortal();
       } else if (serialBuf.equalsIgnoreCase("scanmqtt")) {
         scanMqttBroker();
       } else if (serialBuf.startsWith("mqtt ") || serialBuf.startsWith("MQTT ")) {
@@ -493,7 +616,10 @@ void updateButton(unsigned long now) {
   if ((now - btnChangedAt >= BTN_DEBOUNCE_MS) && (raw != btnStableState)) {
     btnStableState = raw;
     if (btnStableState == LOW) {
-      // Nhan nut tai cho: xoay vong DO -> XANH LA -> XANH DUONG -> TAT -> TU DONG
+      btnHoldStartAt = now;
+      btnHoldTriggered = false;
+    } else if (!btnHoldTriggered) {
+      // Nhan ngan nut tai cho: xoay vong DO -> XANH LA -> XANH DUONG -> TAT -> TU DONG
       triggerShortBeep(60);
       btnCycleIdx = (btnCycleIdx + 1) % 5;
       lcdScrollIdx = 0; // Dua chu ve dau de doc ngay trang thai moi
@@ -511,6 +637,11 @@ void updateButton(unsigned long now) {
       Serial.printf("[BTN] Mode=%s | Armed=%d | Mau=%s | RGB=(%u,%u,%u) | light=%d\n",
                     currentMode.c_str(), armed, colorName, rgbR, rgbG, rgbB, lightOn);
     }
+  }
+  // Nhan GIU nut >= 4 giay -> mo Captive Portal 'SmartHome-Setup' de cai Wi-Fi bang dien thoai!
+  if (btnStableState == LOW && !btnHoldTriggered && (now - btnHoldStartAt >= 4000)) {
+    btnHoldTriggered = true;
+    startSetupPortal();
   }
 }
 
@@ -785,6 +916,23 @@ void setup() {
 void loop() {
   unsigned long now = millis();
   handleSerial();
+  updateButton(now);
+
+  if (portalActive) {
+    dnsServer.processNextRequest();
+    portalServer.handleClient();
+    // Chop xanh duong bao hieu dang o che do cai dat Wi-Fi
+    if (now - lastLedToggleAt >= 300) {
+      lastLedToggleAt = now;
+      statusLedState = !statusLedState;
+      applyRgb(statusLedState, 0, 120, 255);
+    }
+    if (portalRestartAt > 0 && now >= portalRestartAt) {
+      ESP.restart();
+    }
+    return;
+  }
+
   updateWiFi(now);
   updateMqtt(now);
   mqttClient.loop();
@@ -792,7 +940,6 @@ void loop() {
   updateDht(now);
   updateLdr(now);
   updatePir(now);
-  updateButton(now);
   updateActuators(now);
   updateLcd(now);
 
