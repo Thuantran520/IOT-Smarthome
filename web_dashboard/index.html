@@ -303,6 +303,12 @@
         <input type="checkbox" class="switch" id="needPir" checked />
       </div>
       <button class="btn primary" onclick="saveLdrRule()">Lưu Ngưỡng Ánh Sáng</button>
+      <div class="field-sub" id="ldrCalStatus" style="margin-top:12px;">Hiệu chuẩn: Tối 4095 • Sáng 0 (raw hiện tại: --)</div>
+      <div class="btn-row">
+        <button class="btn" onclick="sendCmd({ldr_cal:'dark'}, 'Đã lưu mốc TỐI (0%)')">Lưu mốc TỐI</button>
+        <button class="btn" onclick="sendCmd({ldr_cal:'bright'}, 'Đã lưu mốc SÁNG (100%)')">Lưu mốc SÁNG</button>
+        <button class="btn" onclick="sendCmd({ldr_cal:'reset'}, 'Đã reset hiệu chuẩn')">Reset</button>
+      </div>
     </div>
   </section>
 
@@ -336,7 +342,7 @@
       </div>
     </div>
 
-    <div class="sec-title">Cảnh báo Telegram Bot (Cooldown 30s)</div>
+    <div class="sec-title">Cảnh báo Telegram Bot (HTML + Lệnh /status)</div>
     <div class="card">
       <div class="field">
         <div><div class="field-label">Bật cảnh báo Telegram</div><div class="field-sub" id="tgStatus">Chưa bật</div></div>
@@ -533,6 +539,7 @@ function applyState(s) {
   if (s.on_h !== undefined) {
     document.getElementById("schedStatus").textContent = `${s.sched_enabled ? "Bật" : "Tắt"} • ${pad2(s.on_h)}:${pad2(s.on_m)} → ${pad2(s.off_h)}:${pad2(s.off_m)}`;
     document.getElementById("ldrRuleStatus").textContent = `Đang lưu: ≤${s.ldr_dark}% / ≥${s.ldr_bright}% (${s.auto_need_pir ? "Tối+PIR" : "Chỉ Tối"})`;
+    document.getElementById("ldrCalStatus").textContent = `Hiệu chuẩn: Tối ${s.ldr_dk_raw ?? 4095} • Sáng ${s.ldr_br_raw ?? 0} (raw hiện tại: ${s.ldr_raw ?? 0})`;
     if (!schedSynced && s.esp_online) {
       schedSynced = true;
       document.getElementById("schedEn").checked = !!s.sched_enabled;

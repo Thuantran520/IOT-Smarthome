@@ -68,6 +68,8 @@ state = {
     "off_m": 0,
     "ldr_dark": 35,
     "ldr_bright": 50,
+    "ldr_dk_raw": 4095,
+    "ldr_br_raw": 0,
     "auto_need_pir": True,
     "tg_enabled": False,
     "rssi": 0,
@@ -78,7 +80,14 @@ state = {
 last_db_save = 0.0
 last_sse_emit = 0.0
 last_tg_alert: dict[str, float] = {}
-TG_COOLDOWN_S = 30.0
+TG_COOLDOWN_S = 60.0
+tg_prev_flags = {
+    "heat": False,
+    "dht_err": False,
+    "pir_stuck": False,
+    "offline": False,
+}
+tg_update_offset = 0
 
 
 def get_lan_ip() -> str:
@@ -133,6 +142,31 @@ def load_tg_config() -> dict:
     return cfg
 
 
+def format_status_html(title: str, snap: dict, note: str = "") -> str:
+    temp_txt = f"{snap.get('temp_c', 0.0):.1f}°C" if snap.get("dht_ok") else "LỖI DHT11"
+    hum_txt = f"{snap.get('hum_pct', 0.0):.0f}%" if snap.get("dht_ok") else "--"
+    ldr_pct = snap.get("ldr_pct", 0)
+    ldr_lvl = "TỐI" if snap.get("is_dark") else ("SÁNG" if ldr_pct >= 65 else "VỪA")
+    light_txt = f"BẬT ({snap.get('auto_reason', 'ON')})" if snap.get("light_on") else "TẮT"
+    pir_txt = "PHÁT HIỆN" if snap.get("pir_motion") else ("KẸT!" if snap.get("pir_stuck") else "Yên tĩnh")
+    mode_txt = "AUTO" if snap.get("mode") == "auto" else "MANUAL"
+    arm_txt = "BẬT" if snap.get("armed") else "TẮT"
+    uptime_s = int(snap.get("uptime_s", 0))
+    up_txt = f"{uptime_s // 60}p{uptime_s % 60:02d}s"
+    lines = [
+        f"<b>{title}</b>",
+        "━━━━━━━━━━━━━━━━━━",
+        f"🌡 Nhiệt độ: <b>{temp_txt}</b> | 💧 Độ ẩm: <b>{hum_txt}</b>",
+        f"☀️ Ánh sáng: <b>{ldr_pct}%</b> ({ldr_lvl}, raw <code>{snap.get('ldr_raw', 0)}</code>)",
+        f"💡 Đèn RGB: <b>{light_txt}</b> | Chế độ: <b>{mode_txt}</b>",
+        f"🚶 PIR: <b>{pir_txt}</b> | Chống trộm: <b>{arm_txt}</b>",
+        f"🕒 {snap.get('time_str', '--:--')} | 📶 {snap.get('rssi', 0)} dBm | ⏱ {up_txt}",
+    ]
+    if note:
+        lines.append(f"\n<i>{note}</i>")
+    return "\n".join(lines)
+
+
 def send_telegram_async(text: str, alert_key: str | None = None, force: bool = False):
     cfg = load_tg_config()
     if not force and not cfg["enabled"]:
@@ -149,15 +183,115 @@ def send_telegram_async(text: str, alert_key: str | None = None, force: bool = F
     def _worker():
         try:
             url = f"https://api.telegram.org/bot{token}/sendMessage"
-            data = urllib.parse.urlencode({"chat_id": chat_id, "text": text}).encode("utf-8")
+            data = urllib.parse.urlencode({
+                "chat_id": chat_id,
+                "text": text,
+                "parse_mode": "HTML",
+                "disable_web_page_preview": "true",
+            }).encode("utf-8")
             req = urllib.request.Request(url, data=data, method="POST")
             with urllib.request.urlopen(req, timeout=8) as resp:
                 resp.read()
-            broadcast_sse(f"Telegram sent: {text[:48]}")
+            broadcast_sse(f"Telegram sent: {text.splitlines()[0][:48]}")
         except Exception as exc:
             broadcast_sse(f"Telegram FAIL: {exc}")
 
     threading.Thread(target=_worker, daemon=True).start()
+
+
+def publish_cmd(cmd: dict):
+    try:
+        mqtt_client.publish(TOPIC_CMD, json.dumps(cmd))
+        broadcast_sse(f"CMD -> {json.dumps(cmd)}")
+    except Exception:
+        pass
+
+
+def telegram_bot_loop():
+    global tg_update_offset
+    while True:
+        cfg = load_tg_config()
+        token, chat_id = cfg["bot_token"], cfg["chat_id"]
+        if not cfg["enabled"] or not token or not chat_id or "DIEN_" in token:
+            time.sleep(5)
+            continue
+        try:
+            url = f"https://api.telegram.org/bot{token}/getUpdates?timeout=20&offset={tg_update_offset}"
+            with urllib.request.urlopen(url, timeout=25) as resp:
+                data = json.loads(resp.read().decode("utf-8"))
+            if not data.get("ok"):
+                time.sleep(3)
+                continue
+            for upd in data.get("result", []):
+                tg_update_offset = upd["update_id"] + 1
+                msg = upd.get("message") or {}
+                sender_chat = str(msg.get("chat", {}).get("id", ""))
+                if sender_chat != str(chat_id):
+                    continue  # Chi chap nhan lenh tu dung chu so huu
+                txt = str(msg.get("text", "")).strip().lower().split()[0] if msg.get("text") else ""
+                with state_lock:
+                    snap = dict(state)
+                if txt == "/status":
+                    send_telegram_async(format_status_html("🏠 TRẠNG THÁI SMART HOME", snap), force=True)
+                elif txt == "/lighton":
+                    publish_cmd({"mode": "manual", "light_on": True})
+                    send_telegram_async("💡 Đã gửi lệnh <b>BẬT đèn RGB</b> (chế độ MANUAL).", force=True)
+                elif txt == "/lightoff":
+                    publish_cmd({"mode": "manual", "light_on": False})
+                    send_telegram_async("🌙 Đã gửi lệnh <b>TẮT đèn RGB</b> (chế độ MANUAL).", force=True)
+                elif txt == "/auto":
+                    publish_cmd({"mode": "auto", "armed": True})
+                    send_telegram_async("🤖 Đã chuyển về <b>chế độ TỰ ĐỘNG (AUTO)</b>.", force=True)
+                elif txt == "/arm":
+                    publish_cmd({"armed": True})
+                    send_telegram_async("🛡 Đã <b>BẬT chống trộm</b>.", force=True)
+                elif txt == "/disarm":
+                    publish_cmd({"armed": False})
+                    send_telegram_async("🔓 Đã <b>TẮT chống trộm</b>.", force=True)
+                elif txt == "/caldark":
+                    publish_cmd({"ldr_cal": "dark"})
+                    send_telegram_async(f"🌑 Đã lưu <b>mốc TỐI (0%)</b> tại raw <code>{snap.get('ldr_raw', 0)}</code>.", force=True)
+                elif txt == "/calbright":
+                    publish_cmd({"ldr_cal": "bright"})
+                    send_telegram_async(f"☀️ Đã lưu <b>mốc SÁNG (100%)</b> tại raw <code>{snap.get('ldr_raw', 0)}</code>.", force=True)
+                elif txt in ("/help", "/start"):
+                    send_telegram_async(
+                        "<b>🤖 SmartHome ESP32-S3 — Lệnh hỗ trợ</b>\n"
+                        "/status — Xem trạng thái đầy đủ\n"
+                        "/lighton — Bật đèn RGB\n"
+                        "/lightoff — Tắt đèn RGB\n"
+                        "/auto — Chuyển về AUTO\n"
+                        "/arm | /disarm — Bật/tắt chống trộm\n"
+                        "/caldark — Lưu mốc TỐI (0%)\n"
+                        "/calbright — Lưu mốc SÁNG (100%)",
+                        force=True,
+                    )
+        except Exception:
+            time.sleep(5)
+
+
+def watchdog_offline_loop():
+    while True:
+        time.sleep(5)
+        with state_lock:
+            seen = state["last_seen"]
+            snap = dict(state)
+        if seen <= 0:
+            continue
+        is_offline = (time.time() - seen) > 15.0
+        if is_offline and not tg_prev_flags["offline"]:
+            tg_prev_flags["offline"] = True
+            send_telegram_async(
+                format_status_html("📴 MẤT KẾT NỐI ESP32-S3", snap, "Không nhận được telemetry > 15 giây."),
+                alert_key="offline",
+                force=True,
+            )
+        elif not is_offline and tg_prev_flags["offline"]:
+            tg_prev_flags["offline"] = False
+            send_telegram_async(
+                format_status_html("🟢 ESP32-S3 ĐÃ ONLINE TRỞ LẠI", snap),
+                force=True,
+            )
 
 
 def init_db():
@@ -276,28 +410,54 @@ def start_mqtt():
                 "r", "g", "b", "buzzer", "alarm_heat", "alarm_pir",
                 "time_str", "night_sched", "auto_reason",
                 "sched_enabled", "on_h", "on_m", "off_h", "off_m",
-                "ldr_dark", "ldr_bright", "auto_need_pir",
+                "ldr_dark", "ldr_bright", "ldr_dk_raw", "ldr_br_raw", "auto_need_pir",
                 "rssi", "uptime_s",
             ):
                 if k in obj:
                     state[k] = obj[k]
             snap = dict(state)
         save_telemetry_db(snap)
+        # Canh bao qua nhiet + bao hoi phuc
         if snap.get("alarm_heat"):
+            tg_prev_flags["heat"] = True
             send_telegram_async(
-                f"🔥 [SmartHome] CẢNH BÁO QUÁ NHIỆT! Nhiệt độ: {snap['temp_c']:.1f}°C | Độ ẩm: {snap['hum_pct']:.0f}% | Giờ: {snap['time_str']}",
+                format_status_html("🔥 CẢNH BÁO QUÁ NHIỆT", snap, "Nhiệt độ vượt ngưỡng an toàn (≥ 35°C)!"),
                 alert_key="heat",
             )
+        elif tg_prev_flags["heat"]:
+            tg_prev_flags["heat"] = False
+            send_telegram_async(
+                format_status_html("✅ ĐÃ HẾT QUÁ NHIỆT", snap, "Nhiệt độ đã hạ về mức an toàn."),
+                force=True,
+            )
+        # Canh bao xam nhap PIR
         if snap.get("alarm_pir"):
             send_telegram_async(
-                f"🚨 [SmartHome] CẢNH BÁO XÂM NHẬP! Phát hiện chuyển động PIR lúc {snap['time_str']} (Độ sáng: {snap['ldr_pct']}%)",
+                format_status_html("🚨 CẢNH BÁO XÂM NHẬP (PIR)", snap, "Gõ /disarm để tắt chống trộm tạm thời."),
                 alert_key="pir",
             )
+        # Canh bao loi DHT11 + bao khoi phuc
         if not snap.get("dht_ok"):
+            tg_prev_flags["dht_err"] = True
             send_telegram_async(
-                "⚠️ [SmartHome] Lỗi đọc cảm biến DHT11! Vui lòng kiểm tra dây GPIO 4 / nguồn 3.3V.",
+                format_status_html("⚠️ LỖI CẢM BIẾN DHT11", snap, "Kiểm tra dây DATA (GPIO 4) và nguồn 3.3V."),
                 alert_key="dht_err",
             )
+        elif tg_prev_flags["dht_err"]:
+            tg_prev_flags["dht_err"] = False
+            send_telegram_async(
+                format_status_html("✅ DHT11 ĐÃ KHÔI PHỤC", snap),
+                force=True,
+            )
+        # Canh bao PIR ket HIGH
+        if snap.get("pir_stuck"):
+            tg_prev_flags["pir_stuck"] = True
+            send_telegram_async(
+                format_status_html("⚠️ CẢM BIẾN PIR BỊ KẸT HIGH", snap, "Kiểm tra dây OUT (GPIO 14) hoặc biến trở độ nhạy PIR."),
+                alert_key="pir_stuck",
+            )
+        elif tg_prev_flags["pir_stuck"]:
+            tg_prev_flags["pir_stuck"] = False
         broadcast_sse(None)
 
     client.on_connect = on_connect
@@ -313,6 +473,8 @@ def start_mqtt():
 init_db()
 load_tg_config()
 mqtt_client = start_mqtt()
+threading.Thread(target=telegram_bot_loop, daemon=True).start()
+threading.Thread(target=watchdog_offline_loop, daemon=True).start()
 
 
 class Handler(BaseHTTPRequestHandler):
@@ -406,7 +568,12 @@ class Handler(BaseHTTPRequestHandler):
                     load_tg_config()
                     broadcast_sse(f"Telegram config saved (enabled={enabled})")
                 elif action == "test":
-                    send_telegram_async("✅ [SmartHome ESP32-S3] Kết nối Telegram Bot thành công!", force=True)
+                    with state_lock:
+                        snap = dict(state)
+                    send_telegram_async(
+                        format_status_html("✅ KẾT NỐI TELEGRAM THÀNH CÔNG", snap, "Gõ /help để xem danh sách lệnh điều khiển từ xa."),
+                        force=True,
+                    )
             except Exception:
                 pass
             self.send_response(200)

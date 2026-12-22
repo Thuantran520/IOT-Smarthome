@@ -70,6 +70,8 @@ uint8_t schedOffHour   = SCHEDULE_OFF_HOUR;
 uint8_t schedOffMin    = 0;
 uint8_t ldrDarkPct     = LDR_DARK_ON_PCT;
 uint8_t ldrBrightPct   = LDR_BRIGHT_OFF_PCT;
+uint16_t ldrDarkRaw    = 4095;    // Moc raw khi TOI (0%), hieu chuan luu NVS (ho tro man hinh PC)
+uint16_t ldrBrightRaw  = 0;       // Moc raw khi SANG (100%), hieu chuan luu NVS
 bool    autoNeedPir    = true;    // true: Toi + Co nguoi | false: Chi can Toi la bat den ngay
 bool    isNightSched   = false;
 int8_t  simHour        = -1;      // -1 = dung gio that NTP, >=0 = gia lap gio de demo (vd: 18)
@@ -87,6 +89,8 @@ void saveSchedulePrefs() {
   prefs.putUChar("off_m", schedOffMin);
   prefs.putUChar("ldr_dk", ldrDarkPct);
   prefs.putUChar("ldr_br", ldrBrightPct);
+  prefs.putUShort("dk_raw", ldrDarkRaw);
+  prefs.putUShort("br_raw", ldrBrightRaw);
   prefs.putBool("need_pir", autoNeedPir);
   prefs.end();
 }
@@ -100,6 +104,8 @@ void loadSchedulePrefs() {
   schedOffMin  = prefs.getUChar("off_m", 0);
   ldrDarkPct   = prefs.getUChar("ldr_dk", LDR_DARK_ON_PCT);
   ldrBrightPct = prefs.getUChar("ldr_br", LDR_BRIGHT_OFF_PCT);
+  ldrDarkRaw   = prefs.getUShort("dk_raw", 4095);
+  ldrBrightRaw = prefs.getUShort("br_raw", 0);
   autoNeedPir  = prefs.getBool("need_pir", true);
   prefs.end();
 }
@@ -109,6 +115,7 @@ unsigned long lastWiFiAttempt  = 0;
 unsigned long lastMqttAttempt  = 0;
 unsigned long lastDhtReadAt    = 0;
 unsigned long lastLdrReadAt    = 0;
+unsigned long lastLdrBlankAt   = 0;
 unsigned long lastPirReadAt    = 0;
 unsigned long lastLcdUpdateAt  = 0;
 unsigned long lastLcdScrollAt  = 0;
@@ -461,6 +468,20 @@ void handleSerial() {
           lastMqttAttempt = 0;
           Serial.printf("[MQTT] Da doi & luu NVS -> %s:%d\n", mqttHost.c_str(), MQTT_PORT);
         }
+      } else if (serialBuf.equalsIgnoreCase("caldark")) {
+        ldrDarkRaw = (uint16_t)constrain(ldrRaw, 0, 4095);
+        saveSchedulePrefs();
+        triggerShortBeep(80);
+        Serial.printf("[LDR-CAL] Da luu moc TOI (0%%): raw=%u\n", ldrDarkRaw);
+      } else if (serialBuf.equalsIgnoreCase("calbright")) {
+        ldrBrightRaw = (uint16_t)constrain(ldrRaw, 0, 4095);
+        saveSchedulePrefs();
+        triggerShortBeep(80);
+        Serial.printf("[LDR-CAL] Da luu moc SANG (100%%): raw=%u\n", ldrBrightRaw);
+      } else if (serialBuf.equalsIgnoreCase("calreset")) {
+        ldrDarkRaw = 4095; ldrBrightRaw = 0;
+        saveSchedulePrefs();
+        Serial.println("[LDR-CAL] Da reset hieu chuan ve mac dinh (TOI=4095, SANG=0)");
       } else if (serialBuf.equalsIgnoreCase("info")) {
         Serial.printf("[INFO] %s | Mode=%s | Sched=%s | MQTT=%s | T=%.1fC H=%.0f%% (ok=%d) | LDR=%d%% (raw=%d) | PIR=%s | Light=%d (%s)\n",
                       timeStr.c_str(), currentMode.c_str(), isNightSched ? "TOI(18-06)" : "NGAY",
@@ -531,12 +552,27 @@ void updateDht(unsigned long now) {
 }
 
 void updateLdr(unsigned long now) {
-  if (now - lastLdrReadAt < LDR_READ_MS) return;
-  lastLdrReadAt = now;
+  // Chong phan hoi den RGB: khi den dang bat, moi 1000ms tat RGB 4ms (mat nguoi khong thay)
+  // de doc anh sang moi truong that, tranh RGB tu chieu vao LDR lam ket 99%!
+  bool alarmBlink = overheatAlarm || intrusionAlarm;
+  bool useBlankOut = lightOn && !alarmBlink;
+  if (useBlankOut) {
+    if (now - lastLdrBlankAt < 1000) return;
+    lastLdrBlankAt = now;
+    lastLdrReadAt = now;
+    applyRgb(false, 0, 0, 0);
+    delay(4);
+  } else {
+    if (now - lastLdrReadAt < LDR_READ_MS) return;
+    lastLdrReadAt = now;
+  }
 
   // Lay 8 mau ADC -> sap xep -> bo mau thap nhat & cao nhat (trimmed mean)
   int samples[8];
   for (int i = 0; i < 8; i++) samples[i] = analogRead(PIN_LDR_ADC);
+  if (useBlankOut) {
+    applyRgb(true, rgbR, rgbG, rgbB);
+  }
   for (int i = 0; i < 7; i++) {
     for (int j = i + 1; j < 8; j++) {
       if (samples[j] < samples[i]) { int tmp = samples[i]; samples[i] = samples[j]; samples[j] = tmp; }
@@ -545,8 +581,16 @@ void updateLdr(unsigned long now) {
   long sum = 0;
   for (int i = 1; i < 7; i++) sum += samples[i];
   ldrRaw = (int)(sum / 6);
-  // Dao chieu map vi mach phan ap LDR thuc te: chieu sang -> raw giam -> % SANG tang
-  float rawPct = (float)map(constrain(ldrRaw, 0, 4095), 0, 4095, 100, 0);
+
+  // Hieu chuan 2 diem luu NVS (ho tro ca chieu sang->raw giam lan raw tang)
+  float rawPct = 0.0f;
+  int span = (int)ldrBrightRaw - (int)ldrDarkRaw;
+  if (abs(span) >= 50) {
+    rawPct = ((float)(ldrRaw - (int)ldrDarkRaw) * 100.0f) / (float)span;
+    rawPct = constrain(rawPct, 0.0f, 100.0f);
+  } else {
+    rawPct = (float)map(constrain(ldrRaw, 0, 4095), 0, 4095, 100, 0);
+  }
 
   // Lam muot EMA + deadband >= 2% moi doi so hien thi
   if (!ldrInitialized) {
@@ -779,11 +823,13 @@ void publishTelemetry() {
   doc["off_m"]         = schedOffMin;
   doc["ldr_dark"]      = ldrDarkPct;
   doc["ldr_bright"]    = ldrBrightPct;
+  doc["ldr_dk_raw"]    = ldrDarkRaw;
+  doc["ldr_br_raw"]    = ldrBrightRaw;
   doc["auto_need_pir"] = autoNeedPir;
   doc["rssi"]          = (WiFi.status() == WL_CONNECTED) ? WiFi.RSSI() : 0;
   doc["uptime_s"]      = millis() / 1000;
 
-  char payload[500];
+  char payload[600];
   size_t len = serializeJson(doc, payload, sizeof(payload));
   if (!mqttClient.publish(TOPIC_TELEMETRY, payload, len)) {
     Serial.printf("[MQTT] Publish FAIL (len=%u, buf=%u)\n", (unsigned)len, (unsigned)mqttClient.getBufferSize());
@@ -819,6 +865,26 @@ void handleMqttMsg(char* topic, byte* payload, unsigned int length) {
   if (doc["ldr_bright"].is<int>()) { ldrBrightPct = (uint8_t)constrain(doc["ldr_bright"].as<int>(), 10, 98); schedChanged = true; }
   if (ldrBrightPct < ldrDarkPct + 5) ldrBrightPct = (uint8_t)min(98, ldrDarkPct + 5);
   if (doc["auto_need_pir"].is<bool>()) { autoNeedPir = doc["auto_need_pir"].as<bool>(); schedChanged = true; }
+  if (doc["ldr_cal"].is<const char*>()) {
+    String cal = doc["ldr_cal"].as<const char*>();
+    if (cal == "dark") {
+      ldrDarkRaw = (uint16_t)constrain(ldrRaw, 0, 4095);
+      ldrInitialized = false;
+      schedChanged = true;
+      Serial.printf("[LDR-CAL] MQTT luu moc TOI (0%%): raw=%u\n", ldrDarkRaw);
+    } else if (cal == "bright") {
+      ldrBrightRaw = (uint16_t)constrain(ldrRaw, 0, 4095);
+      ldrInitialized = false;
+      schedChanged = true;
+      Serial.printf("[LDR-CAL] MQTT luu moc SANG (100%%): raw=%u\n", ldrBrightRaw);
+    } else if (cal == "reset") {
+      ldrDarkRaw = 4095;
+      ldrBrightRaw = 0;
+      ldrInitialized = false;
+      schedChanged = true;
+      Serial.println("[LDR-CAL] MQTT reset hieu chuan ve (4095 / 0)");
+    }
+  }
   if (doc["sim_hour"].is<int>()) { simHour = (int8_t)constrain(doc["sim_hour"].as<int>(), -1, 23); }
   if (schedChanged) {
     saveSchedulePrefs();
@@ -906,7 +972,7 @@ void setup() {
   lastWiFiAttempt = millis();
 
   mqttClient.setServer(mqttHost.c_str(), MQTT_PORT);
-  mqttClient.setBufferSize(512); // Mac dinh PubSubClient chi 256B -> JSON dai bi drop!
+  mqttClient.setBufferSize(640); // Du cho JSON telemetry + hieu chuan LDR
   mqttClient.setCallback(handleMqttMsg);
 
   Serial.printf("[BOOT] Smart Home san sang! MQTT=%s:%d | Lenh: 'wifi', 'scanmqtt', 'mqtt <IP>', 'info', 'beep'\n",
