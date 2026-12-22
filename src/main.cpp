@@ -25,6 +25,7 @@ Preferences prefs;
 
 String wifiSsid = WIFI_SSID;
 String wifiPass = WIFI_PASS;
+String mqttHost = MQTT_HOST;
 
 // Trang thai he thong
 String currentMode = "auto";  // "auto" | "manual"
@@ -268,9 +269,50 @@ void runInteractiveWifiSetup() {
   prefs.putString("ssid", wifiSsid);
   prefs.putString("pass", wifiPass);
   prefs.end();
+  Serial.print("IP MQTT Broker moi (Enter de giu nguyen '" + mqttHost + "'): ");
+  String mHost = readSerialLineTimeout(30000);
+  if (mHost.length() >= 7) {
+    mqttHost = mHost;
+    prefs.begin("wifi-cfg", false);
+    prefs.putString("mqtt", mqttHost);
+    prefs.end();
+    mqttClient.disconnect();
+    mqttClient.setServer(mqttHost.c_str(), MQTT_PORT);
+    lastMqttAttempt = 0;
+    Serial.printf("[MQTT] Da luu Broker -> %s:%d\n", mqttHost.c_str(), MQTT_PORT);
+  }
   WiFi.begin(wifiSsid.c_str(), wifiPass.c_str());
   lastWiFiAttempt = millis();
   wasWifiConnected = false;
+}
+
+void scanMqttBroker() {
+  if (WiFi.status() != WL_CONNECTED) {
+    Serial.println("[MQTT-SCAN] Chua ket noi Wi-Fi!");
+    return;
+  }
+  IPAddress local = WiFi.localIP();
+  Serial.printf("[MQTT-SCAN] Dang quet cong %d tren dai %d.%d.%d.x ...\n",
+                MQTT_PORT, local[0], local[1], local[2]);
+  WiFiClient probe;
+  for (int i = 1; i <= 254; i++) {
+    if (i == local[3]) continue;
+    IPAddress target(local[0], local[1], local[2], i);
+    if (probe.connect(target, MQTT_PORT, 60)) {
+      probe.stop();
+      mqttHost = target.toString();
+      prefs.begin("wifi-cfg", false);
+      prefs.putString("mqtt", mqttHost);
+      prefs.end();
+      mqttClient.disconnect();
+      mqttClient.setServer(mqttHost.c_str(), MQTT_PORT);
+      lastMqttAttempt = 0;
+      Serial.printf("[MQTT-SCAN] TIM THAY BROKER: %s:%d -> Da luu NVS & dang ket noi!\n",
+                    mqttHost.c_str(), MQTT_PORT);
+      return;
+    }
+  }
+  Serial.println("[MQTT-SCAN] Khong tim thay broker nao. Hay dam bao Mosquitto dang chay & mo port 1883.");
 }
 
 void handleSerial() {
@@ -281,10 +323,25 @@ void handleSerial() {
       serialBuf.trim();
       if (serialBuf.equalsIgnoreCase("wifi") || serialBuf.equalsIgnoreCase("w")) {
         runInteractiveWifiSetup();
+      } else if (serialBuf.equalsIgnoreCase("scanmqtt")) {
+        scanMqttBroker();
+      } else if (serialBuf.startsWith("mqtt ") || serialBuf.startsWith("MQTT ")) {
+        String ip = serialBuf.substring(5);
+        ip.trim();
+        if (ip.length() >= 7) {
+          mqttHost = ip;
+          prefs.begin("wifi-cfg", false);
+          prefs.putString("mqtt", mqttHost);
+          prefs.end();
+          mqttClient.disconnect();
+          mqttClient.setServer(mqttHost.c_str(), MQTT_PORT);
+          lastMqttAttempt = 0;
+          Serial.printf("[MQTT] Da doi & luu NVS -> %s:%d\n", mqttHost.c_str(), MQTT_PORT);
+        }
       } else if (serialBuf.equalsIgnoreCase("info")) {
-        Serial.printf("[INFO] %s | Mode=%s | Sched=%s | T=%.1fC H=%.0f%% (ok=%d) | LDR=%d%% (raw=%d) | PIR=%s | Light=%d (%s)\n",
+        Serial.printf("[INFO] %s | Mode=%s | Sched=%s | MQTT=%s | T=%.1fC H=%.0f%% (ok=%d) | LDR=%d%% (raw=%d) | PIR=%s | Light=%d (%s)\n",
                       timeStr.c_str(), currentMode.c_str(), isNightSched ? "TOI(18-06)" : "NGAY",
-                      tempC, humPct, dhtOk, ldrPct, ldrRaw, pirState.c_str(), lightOn, autoReason.c_str());
+                      mqttHost.c_str(), tempC, humPct, dhtOk, ldrPct, ldrRaw, pirState.c_str(), lightOn, autoReason.c_str());
       } else if (serialBuf.equalsIgnoreCase("beep")) {
         triggerShortBeep(400);
         Serial.println("[BUZZER] Test bip 400ms!");
@@ -707,19 +764,22 @@ void setup() {
   prefs.begin("wifi-cfg", true);
   String s = prefs.getString("ssid", "");
   String p = prefs.getString("pass", "");
+  String m = prefs.getString("mqtt", "");
   prefs.end();
   if (s.length()) { wifiSsid = s; wifiPass = p; }
+  if (m.length()) { mqttHost = m; }
 
   WiFi.mode(WIFI_STA);
   WiFi.setSleep(false);
   WiFi.begin(wifiSsid.c_str(), wifiPass.c_str());
   lastWiFiAttempt = millis();
 
-  mqttClient.setServer(MQTT_HOST, MQTT_PORT);
+  mqttClient.setServer(mqttHost.c_str(), MQTT_PORT);
   mqttClient.setBufferSize(512); // Mac dinh PubSubClient chi 256B -> JSON dai bi drop!
   mqttClient.setCallback(handleMqttMsg);
 
-  Serial.println("[BOOT] Smart Home ESP32-S3 san sang! Go 'wifi' de doi mang, 'info' xem trang thai.");
+  Serial.printf("[BOOT] Smart Home san sang! MQTT=%s:%d | Lenh: 'wifi', 'scanmqtt', 'mqtt <IP>', 'info', 'beep'\n",
+                mqttHost.c_str(), MQTT_PORT);
 }
 
 void loop() {
