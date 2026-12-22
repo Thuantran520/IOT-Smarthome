@@ -486,7 +486,9 @@ class Handler(BaseHTTPRequestHandler):
             body = INDEX_PATH.read_bytes()
             self.send_response(200)
             self.send_header("Content-Type", "text/html; charset=utf-8")
-            self.send_header("Cache-Control", "no-store")
+            self.send_header("Cache-Control", "no-store, no-cache, must-revalidate, max-age=0")
+            self.send_header("Pragma", "no-cache")
+            self.send_header("Expires", "0")
             self.send_header("Content-Length", str(len(body)))
             self.end_headers()
             self.wfile.write(body)
@@ -585,7 +587,17 @@ class Handler(BaseHTTPRequestHandler):
             self.end_headers()
 
 
+class SingleInstanceHTTPServer(ThreadingHTTPServer):
+    # Trên Windows, allow_reuse_address=True cho phép nhiều server.py cũ/mới cùng chiếm cổng 8080!
+    allow_reuse_address = False
+    daemon_threads = True
+
+
 if __name__ == "__main__":
     print(f"[SMART HOME WEB] Tren may tinh:  http://localhost:{HTTP_PORT}")
     print(f"[SMART HOME WEB] Tren dien thoai: {PHONE_URL}  (cung Wi-Fi/LAN)")
-    ThreadingHTTPServer(("0.0.0.0", HTTP_PORT), Handler).serve_forever()
+    try:
+        SingleInstanceHTTPServer(("0.0.0.0", HTTP_PORT), Handler).serve_forever()
+    except OSError as exc:
+        print(f"[ERROR] Cong {HTTP_PORT} dang bi chiem boi tien trinh khac ({exc}). Hay tat tien trinh cu truoc!")
+        raise SystemExit(1)
