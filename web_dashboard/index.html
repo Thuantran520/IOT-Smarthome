@@ -303,7 +303,7 @@
         <input type="checkbox" class="switch" id="needPir" checked />
       </div>
       <button class="btn primary" onclick="saveLdrRule()">Lưu Ngưỡng Ánh Sáng</button>
-      <div class="field-sub" id="ldrCalStatus" style="margin-top:12px;">Hiệu chuẩn: Tối 4095 • Sáng 0 (raw hiện tại: --)</div>
+      <div class="field-sub" id="ldrCalStatus" style="margin-top:12px;">Hiệu chuẩn phòng: Mặc định • raw: --</div>
       <div class="btn-row">
         <button class="btn" onclick="sendCmd({ldr_cal:'dark'}, 'Đã lưu mốc TỐI (0%)')">Lưu mốc TỐI</button>
         <button class="btn" onclick="sendCmd({ldr_cal:'bright'}, 'Đã lưu mốc SÁNG (100%)')">Lưu mốc SÁNG</button>
@@ -487,66 +487,77 @@ function copyUrl() {
   navigator.clipboard?.writeText(txt).then(() => showToast("Đã copy URL!"));
 }
 
+function setText(id, val) {
+  const el = document.getElementById(id);
+  if (el && el.textContent !== val) el.textContent = val;
+}
+
 function applyState(s) {
   curState = s;
   const cc = document.getElementById("connChip");
   cc.classList.toggle("online", !!s.esp_online);
-  document.getElementById("connTxt").textContent = s.esp_online ? "Online" : "Offline";
-  document.getElementById("subMeta").textContent = `ESP32-S3 • ${s.time_str || "--:--"}${s.night_sched ? " (Tối)" : ""} • ${s.rssi || 0} dBm`;
+  setText("connTxt", s.esp_online ? "Online" : "Offline");
+  setText("subMeta", `ESP32-S3 • ${s.time_str || "--:--"}${s.night_sched ? " (Tối)" : ""} • ${s.rssi || 0} dBm`);
 
-  document.getElementById("tempVal").textContent = s.dht_ok ? `${Number(s.temp_c).toFixed(1)}°` : "ERR";
-  document.getElementById("dhtSub").textContent = s.dht_ok ? (s.alarm_heat ? "Quá nhiệt!" : "DHT11 ổn định") : "Lỗi DHT11";
-  document.getElementById("humVal").textContent = s.dht_ok ? `${Number(s.hum_pct).toFixed(0)}%` : "--";
-  document.getElementById("uptimeSub").textContent = `Uptime ${s.uptime_s || 0}s`;
+  setText("tempVal", s.dht_ok ? `${Number(s.temp_c).toFixed(1)}°` : "ERR");
+  setText("dhtSub", s.dht_ok ? (s.alarm_heat ? "Quá nhiệt!" : "DHT11 ổn định") : "Lỗi DHT11");
+  setText("humVal", s.dht_ok ? `${Number(s.hum_pct).toFixed(0)}%` : "--");
+  setText("uptimeSub", `Uptime ${s.uptime_s || 0}s`);
 
   const lp = s.ldr_pct ?? 0;
-  document.getElementById("ldrVal").textContent = `${lp}%`;
-  document.getElementById("ldrBar").style.width = `${lp}%`;
-  const lvl = lp < 35 ? "Tối" : (lp <= 65 ? "Vừa" : "Sáng");
-  document.getElementById("ldrSub").textContent = `${lvl} • raw ${s.ldr_raw ?? 0}`;
+  const raw = s.ldr_raw ?? 0;
+  const ldrSuspect = s.esp_online && (raw === 0 || raw >= 4090);
+  setText("ldrVal", ldrSuspect ? "--" : `${lp}%`);
+  document.getElementById("ldrBar").style.width = `${ldrSuspect ? 0 : lp}%`;
+  const dkPct = s.ldr_dark ?? 35, brPct = s.ldr_bright ?? 50;
+  const lvl = s.is_dark ? "Trời tối" : (lp >= brPct ? "Đủ sáng" : "Ánh sáng vừa");
+  setText("ldrSub", ldrSuspect ? "Kiểm tra dây LDR (GPIO 1)" : `${lvl}`);
 
   const pv = document.getElementById("pirVal");
-  pv.textContent = (s.pir_state || "idle").toUpperCase();
+  setText("pirVal", (s.pir_state || "idle").toUpperCase());
   pv.style.color = s.pir_motion ? "#ef4444" : (s.pir_stuck ? "#f59e0b" : "#6ee7b7");
-  document.getElementById("reasonSub").textContent = `${s.light_on ? "Đèn bật" : "Đèn tắt"} • ${s.auto_reason || "OFF"}`;
+  setText("reasonSub", `${s.light_on ? "Đèn bật" : "Đèn tắt"} • ${s.auto_reason || "OFF"}`);
 
   const tl = document.getElementById("tileLight");
   tl.className = "tile" + (s.light_on ? " on-amber" : "");
-  document.getElementById("tileLightSt").textContent = s.light_on ? "Đang bật" : "Đang tắt";
+  setText("tileLightSt", s.light_on ? "Đang bật" : "Đang tắt");
 
   const tm = document.getElementById("tileMode");
   tm.className = "tile" + (s.mode === "auto" ? " on-green" : " on");
-  document.getElementById("tileModeSt").textContent = s.mode === "auto" ? "Tự động (AUTO)" : "Thủ công";
+  setText("tileModeSt", s.mode === "auto" ? "Tự động (AUTO)" : "Thủ công");
 
   const ta = document.getElementById("tileArm");
   ta.className = "tile" + (s.armed ? " on" : "");
-  document.getElementById("tileArmSt").textContent = s.armed ? "Đang bảo vệ" : "Đã tắt";
+  setText("tileArmSt", s.armed ? "Đang bảo vệ" : "Đã tắt");
 
   const tb = document.getElementById("tileBuz");
   tb.className = "tile" + (s.buzzer ? " on-red" : "");
-  document.getElementById("tileBuzSt").textContent = s.buzzer ? "Đang kêu" : "Tắt";
+  setText("tileBuzSt", s.buzzer ? "Đang kêu" : "Tắt");
 
-  document.getElementById("rgbTxt").textContent = `RGB(${s.r ?? 255}, ${s.g ?? 220}, ${s.b ?? 180})`;
+  setText("rgbTxt", `RGB(${s.r ?? 255}, ${s.g ?? 220}, ${s.b ?? 180})`);
 
   const ab = document.getElementById("alarmBar");
   if (s.alarm_heat || s.alarm_pir) {
     ab.classList.add("show");
-    document.getElementById("alarmTxt").textContent = s.alarm_heat ? "⚠ CẢNH BÁO QUÁ NHIỆT >= 35°C!" : "⚠ PHÁT HIỆN CHUYỂN ĐỘNG PIR!";
+    setText("alarmTxt", s.alarm_heat ? "⚠ CẢNH BÁO QUÁ NHIỆT >= 35°C!" : "⚠ PHÁT HIỆN CHUYỂN ĐỘNG PIR!");
   } else ab.classList.remove("show");
 
-  document.getElementById("tgStatus").textContent = s.tg_enabled ? "Đang BẬT (tự cảnh báo)" : "Chưa bật / thiếu Token";
+  setText("tgStatus", s.tg_enabled ? "Đang BẬT (tự cảnh báo)" : "Chưa bật / thiếu Token");
 
   if (s.on_h !== undefined) {
-    document.getElementById("schedStatus").textContent = `${s.sched_enabled ? "Bật" : "Tắt"} • ${pad2(s.on_h)}:${pad2(s.on_m)} → ${pad2(s.off_h)}:${pad2(s.off_m)}`;
-    document.getElementById("ldrRuleStatus").textContent = `Đang lưu: ≤${s.ldr_dark}% / ≥${s.ldr_bright}% (${s.auto_need_pir ? "Tối+PIR" : "Chỉ Tối"})`;
-    document.getElementById("ldrCalStatus").textContent = `Hiệu chuẩn: Tối ${s.ldr_dk_raw ?? 4095} • Sáng ${s.ldr_br_raw ?? 0} (raw hiện tại: ${s.ldr_raw ?? 0})`;
+    setText("schedStatus", `${s.sched_enabled ? "Bật" : "Tắt"} • ${pad2(s.on_h)}:${pad2(s.on_m)} → ${pad2(s.off_h)}:${pad2(s.off_m)}`);
+    setText("ldrRuleStatus", `Đang lưu: ≤${dkPct}% / ≥${brPct}% (${s.auto_need_pir ? "Tối+PIR" : "Chỉ Tối"})`);
+    const isDefaultCal = ((s.ldr_dk_raw ?? 4095) === 4095 && (s.ldr_br_raw ?? 0) === 0);
+    setText("ldrCalStatus", isDefaultCal
+      ? `Hiệu chuẩn: Mặc định • raw: ${raw}`
+      : `Đã hiệu chuẩn (Tối ${s.ldr_dk_raw} / Sáng ${s.ldr_br_raw}) • raw: ${raw}`);
     if (!schedSynced && s.esp_online) {
       schedSynced = true;
       document.getElementById("schedEn").checked = !!s.sched_enabled;
       document.getElementById("onTime").value = `${pad2(s.on_h)}:${pad2(s.on_m)}`;
       document.getElementById("offTime").value = `${pad2(s.off_h)}:${pad2(s.off_m)}`;
-      document.getElementById("ldrDark").value = s.ldr_dark ?? 35;
-      document.getElementById("ldrBright").value = s.ldr_bright ?? 50;
+      document.getElementById("ldrDark").value = dkPct;
+      document.getElementById("ldrBright").value = brPct;
       document.getElementById("needPir").checked = !!s.auto_need_pir;
       document.getElementById("tgEn").checked = !!s.tg_enabled;
     }
