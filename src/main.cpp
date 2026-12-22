@@ -151,6 +151,7 @@ uint8_t btnClickCount      = 0;
 unsigned long btnLastClickAt = 0;
 bool btnPortalWarned       = false;
 bool btnResetWarned        = false;
+unsigned long showNetInfoUntil = 0;
 
 bool wasWifiConnected = false;
 bool beepState        = false;
@@ -211,6 +212,25 @@ void initLcd() {
 
 void updateLcd(unsigned long now) {
   if (!lcdOk || !lcd) return;
+
+  // Khi bam 3 lan nut GPIO 5: hien dia chi IP ket noi remote trong 6 giay
+  if (now < showNetInfoUntil) {
+    if (now - lastLcdUpdateAt >= 300) {
+      lastLcdUpdateAt = now;
+      char l1[17], l2[17];
+      if (WiFi.status() == WL_CONNECTED) {
+        snprintf(l1, sizeof(l1), "E:%-14s", WiFi.localIP().toString().c_str());
+      } else {
+        snprintf(l1, sizeof(l1), "WiFi: CHUA NOI! ");
+      }
+      snprintf(l2, sizeof(l2), "W:%-14s", mqttHost.c_str());
+      lcd->setCursor(0, 0);
+      lcd->print(l1);
+      lcd->setCursor(0, 1);
+      lcd->print(l2);
+    }
+    return;
+  }
 
   // Dong 1: Co dinh, ro rang, de doc (cap nhat moi 500ms)
   if (now - lastLcdUpdateAt >= LCD_UPDATE_MS) {
@@ -776,49 +796,67 @@ void updateButton(unsigned long now) {
         }
         return;
       } else if (!btnHoldTriggered) {
-        // Nhan ngan -> dem so lan click de phan biet 1-click va 2-click
+        // Nhan ngan -> dem so lan click (1-click / 2-click / 3-click)
         btnClickCount++;
         btnLastClickAt = now;
-        if (btnClickCount >= 2) {
+        if (btnClickCount >= 3) {
           btnClickCount = 0;
-          // 2 lan nhan nhanh: Tat coi khan cap / Bat-Tat chong trom (ARMED)
-          if (manualBuzzer || intrusionAlarm) {
-            manualBuzzer = false;
-            armed = false;
-            triggerShortBeep(100);
-            Serial.println("[BTN-2x] Da tat coi bao dong & tam tat ARMED!");
-          } else {
-            armed = !armed;
-            triggerShortBeep(70);
-            delay(80);
-            triggerShortBeep(70);
-            Serial.printf("[BTN-2x] Chuyen trang thai Chong trom: ARMED=%d\n", armed);
+          showNetInfoUntil = now + 6000; // Hien IP remote tren LCD trong 6 giay
+          lastLcdUpdateAt = 0;
+          for (int i = 0; i < 3; i++) {
+            setBuzzerPin(true);
+            delay(55);
+            setBuzzerPin(false);
+            if (i < 2) delay(55);
           }
-          lcdScrollIdx = 0;
+          if (WiFi.status() == WL_CONNECTED) {
+            Serial.printf("[BTN-3x] WiFi='%s' | ESP-IP=%s | Web/MQTT=http://%s:8080 | RSSI=%ld dBm\n",
+                          wifiSsid.c_str(), WiFi.localIP().toString().c_str(), mqttHost.c_str(), (long)WiFi.RSSI());
+          } else {
+            Serial.printf("[BTN-3x] WiFi CHUA KET NOI ('%s') | MQTT=%s | Giu 3s de mo SmartHome-Setup!\n",
+                          wifiSsid.c_str(), mqttHost.c_str());
+          }
         }
       }
     }
   }
 
-  // Xu ly 1 lan nhan ngan sau khi het cua so cho double-click (350ms)
-  if (btnClickCount == 1 && btnStableState == HIGH && (now - btnLastClickAt >= 350)) {
+  // Xu ly 1-click & 2-click sau khi het cua so cho nhan lien tiep (380ms)
+  if (btnClickCount > 0 && btnStableState == HIGH && (now - btnLastClickAt >= 380)) {
+    uint8_t clicks = btnClickCount;
     btnClickCount = 0;
-    triggerShortBeep(60);
-    btnCycleIdx = (btnCycleIdx + 1) % 5;
-    lcdScrollIdx = 0;
-    if (btnCycleIdx == 1) {
-      currentMode = "manual"; armed = false; lightOn = true; rgbR = 255; rgbG = 0; rgbB = 0; colorName = "DO";
-    } else if (btnCycleIdx == 2) {
-      currentMode = "manual"; armed = false; lightOn = true; rgbR = 0; rgbG = 255; rgbB = 0; colorName = "XANH LA";
-    } else if (btnCycleIdx == 3) {
-      currentMode = "manual"; armed = false; lightOn = true; rgbR = 0; rgbG = 0; rgbB = 255; colorName = "XANH DUONG";
-    } else if (btnCycleIdx == 4) {
-      currentMode = "manual"; armed = false; lightOn = false; manualBuzzer = false; colorName = "TAT";
-    } else {
-      currentMode = "auto"; armed = true; rgbR = 255; rgbG = 220; rgbB = 180; manualBuzzer = false; colorName = "AM AP";
+    if (clicks == 2) {
+      // 2 lan nhan nhanh: Tat coi khan cap / Bat-Tat chong trom (ARMED)
+      if (manualBuzzer || intrusionAlarm) {
+        manualBuzzer = false;
+        armed = false;
+        triggerShortBeep(100);
+        Serial.println("[BTN-2x] Da tat coi bao dong & tam tat ARMED!");
+      } else {
+        armed = !armed;
+        setBuzzerPin(true); delay(60); setBuzzerPin(false); delay(60);
+        setBuzzerPin(true); delay(60); setBuzzerPin(false);
+        Serial.printf("[BTN-2x] Chuyen trang thai Chong trom: ARMED=%d\n", armed);
+      }
+      lcdScrollIdx = 0;
+    } else if (clicks == 1) {
+      triggerShortBeep(60);
+      btnCycleIdx = (btnCycleIdx + 1) % 5;
+      lcdScrollIdx = 0;
+      if (btnCycleIdx == 1) {
+        currentMode = "manual"; armed = false; lightOn = true; rgbR = 255; rgbG = 0; rgbB = 0; colorName = "DO";
+      } else if (btnCycleIdx == 2) {
+        currentMode = "manual"; armed = false; lightOn = true; rgbR = 0; rgbG = 255; rgbB = 0; colorName = "XANH LA";
+      } else if (btnCycleIdx == 3) {
+        currentMode = "manual"; armed = false; lightOn = true; rgbR = 0; rgbG = 0; rgbB = 255; colorName = "XANH DUONG";
+      } else if (btnCycleIdx == 4) {
+        currentMode = "manual"; armed = false; lightOn = false; manualBuzzer = false; colorName = "TAT";
+      } else {
+        currentMode = "auto"; armed = true; rgbR = 255; rgbG = 220; rgbB = 180; manualBuzzer = false; colorName = "AM AP";
+      }
+      Serial.printf("[BTN-1x] Mode=%s | Armed=%d | Mau=%s | RGB=(%u,%u,%u) | light=%d\n",
+                    currentMode.c_str(), armed, colorName, rgbR, rgbG, rgbB, lightOn);
     }
-    Serial.printf("[BTN-1x] Mode=%s | Armed=%d | Mau=%s | RGB=(%u,%u,%u) | light=%d\n",
-                  currentMode.c_str(), armed, colorName, rgbR, rgbG, rgbB, lightOn);
   }
 
   // Phan hoi bip & den khi dang nhan giu de nguoi dung biet dung moc 3s / 7s
