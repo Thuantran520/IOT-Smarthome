@@ -135,10 +135,14 @@ float   smoothedLdrPct         = 0.0f;
 bool    ldrInitialized         = false;
 size_t  lcdScrollIdx           = 0;
 
-// Chong doi nut nhan (debounce)
+// Chong doi nut nhan (debounce) & da chuc nang (1 click / 2 click / giu 3s / giu 7s)
 bool btnLastRaw       = HIGH;
 bool btnStableState   = HIGH;
 unsigned long btnChangedAt = 0;
+uint8_t btnClickCount      = 0;
+unsigned long btnLastClickAt = 0;
+bool btnPortalWarned       = false;
+bool btnResetWarned        = false;
 
 bool wasWifiConnected = false;
 bool beepState        = false;
@@ -146,6 +150,8 @@ bool statusLedState   = false;
 String serialBuf      = "";
 
 // ------------------ RGB & BUZZER HELPERS ------------------
+void factoryResetAndRestart();
+
 void applyRgb(bool on, uint8_t r, uint8_t g, uint8_t b) {
   ledcWrite(PIN_RGB_R, on ? r : 0);
   ledcWrite(PIN_RGB_G, on ? g : 0);
@@ -478,6 +484,8 @@ void handleSerial() {
         saveSchedulePrefs();
         triggerShortBeep(80);
         Serial.printf("[LDR-CAL] Da luu moc SANG (100%%): raw=%u\n", ldrBrightRaw);
+      } else if (serialBuf.equalsIgnoreCase("factoryreset")) {
+        factoryResetAndRestart();
       } else if (serialBuf.equalsIgnoreCase("calreset")) {
         ldrDarkRaw = 4095; ldrBrightRaw = 0;
         saveSchedulePrefs();
@@ -651,41 +659,118 @@ void updatePir(unsigned long now) {
   }
 }
 
+void factoryResetAndRestart() {
+  Serial.println("[RESET] Dang xoa toan bo cau hinh NVS (Wi-Fi, MQTT, lich, LDR)...");
+  prefs.begin("wifi-cfg", false);
+  prefs.clear();
+  prefs.end();
+  prefs.begin("sched-cfg", false);
+  prefs.clear();
+  prefs.end();
+  for (int i = 0; i < 3; i++) {
+    applyRgb(true, 255, 0, 0);
+    setBuzzerPin(true);
+    delay(120);
+    applyRgb(false, 0, 0, 0);
+    setBuzzerPin(false);
+    delay(120);
+  }
+  Serial.println("[RESET] Da reset ve mac dinh! Khoi dong lai...");
+  delay(200);
+  ESP.restart();
+}
+
 void updateButton(unsigned long now) {
   bool raw = digitalRead(PIN_BUTTON);
   if (raw != btnLastRaw) {
     btnLastRaw = raw;
     btnChangedAt = now;
   }
+
   if ((now - btnChangedAt >= BTN_DEBOUNCE_MS) && (raw != btnStableState)) {
     btnStableState = raw;
     if (btnStableState == LOW) {
       btnHoldStartAt = now;
       btnHoldTriggered = false;
-    } else if (!btnHoldTriggered) {
-      // Nhan ngan nut tai cho: xoay vong DO -> XANH LA -> XANH DUONG -> TAT -> TU DONG
-      triggerShortBeep(60);
-      btnCycleIdx = (btnCycleIdx + 1) % 5;
-      lcdScrollIdx = 0; // Dua chu ve dau de doc ngay trang thai moi
-      if (btnCycleIdx == 1) {
-        currentMode = "manual"; armed = false; lightOn = true; rgbR = 255; rgbG = 0; rgbB = 0; colorName = "DO";
-      } else if (btnCycleIdx == 2) {
-        currentMode = "manual"; armed = false; lightOn = true; rgbR = 0; rgbG = 255; rgbB = 0; colorName = "XANH LA";
-      } else if (btnCycleIdx == 3) {
-        currentMode = "manual"; armed = false; lightOn = true; rgbR = 0; rgbG = 0; rgbB = 255; colorName = "XANH DUONG";
-      } else if (btnCycleIdx == 4) {
-        currentMode = "manual"; armed = false; lightOn = false; manualBuzzer = false; colorName = "TAT";
-      } else {
-        currentMode = "auto"; armed = true; rgbR = 255; rgbG = 220; rgbB = 180; manualBuzzer = false; colorName = "AM AP";
+      btnPortalWarned = false;
+      btnResetWarned = false;
+    } else {
+      unsigned long holdMs = now - btnHoldStartAt;
+      if (holdMs >= 7000) {
+        factoryResetAndRestart();
+        return;
+      } else if (holdMs >= 3000) {
+        btnClickCount = 0;
+        if (portalActive) {
+          Serial.println("[BTN] Dang o trong Setup Portal -> Thoat & khoi dong lai!");
+          triggerShortBeep(120);
+          delay(150);
+          ESP.restart();
+        } else {
+          startSetupPortal();
+        }
+        return;
+      } else if (!btnHoldTriggered) {
+        // Nhan ngan -> dem so lan click de phan biet 1-click va 2-click
+        btnClickCount++;
+        btnLastClickAt = now;
+        if (btnClickCount >= 2) {
+          btnClickCount = 0;
+          // 2 lan nhan nhanh: Tat coi khan cap / Bat-Tat chong trom (ARMED)
+          if (manualBuzzer || intrusionAlarm) {
+            manualBuzzer = false;
+            armed = false;
+            triggerShortBeep(100);
+            Serial.println("[BTN-2x] Da tat coi bao dong & tam tat ARMED!");
+          } else {
+            armed = !armed;
+            triggerShortBeep(70);
+            delay(80);
+            triggerShortBeep(70);
+            Serial.printf("[BTN-2x] Chuyen trang thai Chong trom: ARMED=%d\n", armed);
+          }
+          lcdScrollIdx = 0;
+        }
       }
-      Serial.printf("[BTN] Mode=%s | Armed=%d | Mau=%s | RGB=(%u,%u,%u) | light=%d\n",
-                    currentMode.c_str(), armed, colorName, rgbR, rgbG, rgbB, lightOn);
     }
   }
-  // Nhan GIU nut >= 4 giay -> mo Captive Portal 'SmartHome-Setup' de cai Wi-Fi bang dien thoai!
-  if (btnStableState == LOW && !btnHoldTriggered && (now - btnHoldStartAt >= 4000)) {
-    btnHoldTriggered = true;
-    startSetupPortal();
+
+  // Xu ly 1 lan nhan ngan sau khi het cua so cho double-click (350ms)
+  if (btnClickCount == 1 && btnStableState == HIGH && (now - btnLastClickAt >= 350)) {
+    btnClickCount = 0;
+    triggerShortBeep(60);
+    btnCycleIdx = (btnCycleIdx + 1) % 5;
+    lcdScrollIdx = 0;
+    if (btnCycleIdx == 1) {
+      currentMode = "manual"; armed = false; lightOn = true; rgbR = 255; rgbG = 0; rgbB = 0; colorName = "DO";
+    } else if (btnCycleIdx == 2) {
+      currentMode = "manual"; armed = false; lightOn = true; rgbR = 0; rgbG = 255; rgbB = 0; colorName = "XANH LA";
+    } else if (btnCycleIdx == 3) {
+      currentMode = "manual"; armed = false; lightOn = true; rgbR = 0; rgbG = 0; rgbB = 255; colorName = "XANH DUONG";
+    } else if (btnCycleIdx == 4) {
+      currentMode = "manual"; armed = false; lightOn = false; manualBuzzer = false; colorName = "TAT";
+    } else {
+      currentMode = "auto"; armed = true; rgbR = 255; rgbG = 220; rgbB = 180; manualBuzzer = false; colorName = "AM AP";
+    }
+    Serial.printf("[BTN-1x] Mode=%s | Armed=%d | Mau=%s | RGB=(%u,%u,%u) | light=%d\n",
+                  currentMode.c_str(), armed, colorName, rgbR, rgbG, rgbB, lightOn);
+  }
+
+  // Phan hoi bip & den khi dang nhan giu de nguoi dung biet dung moc 3s / 7s
+  if (btnStableState == LOW) {
+    unsigned long holdMs = now - btnHoldStartAt;
+    if (holdMs >= 3000 && !btnPortalWarned) {
+      btnPortalWarned = true;
+      btnHoldTriggered = true;
+      triggerShortBeep(90);
+      applyRgb(true, 0, 120, 255); // Bao hieu xanh duong: tha tay de mo/thoat Setup Portal
+      Serial.println("[BTN] Moc 3s: THA TAY de mo/thoat SmartHome-Setup | GIU THEM toi 7s de Factory Reset!");
+    }
+    if (holdMs >= 7000 && !btnResetWarned) {
+      btnResetWarned = true;
+      applyRgb(true, 255, 0, 0); // Bao hieu do: Factory Reset
+      factoryResetAndRestart();
+    }
   }
 }
 
