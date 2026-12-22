@@ -348,21 +348,27 @@ void scanMqttBroker() {
 void startSetupPortal();
 void stopSetupPortal();
 
-void handlePortalRoot() {
-  int n = WiFi.scanNetworks();
-  String opts = "";
+String cachedWifiOpts = "";
+
+void refreshPortalScan() {
+  int n = WiFi.scanNetworks(false, false);
+  cachedWifiOpts = "";
   for (int i = 0; i < n && i < 15; i++) {
     String ss = WiFi.SSID(i);
     if (!ss.length()) continue;
     String esc = ss;
     esc.replace("'", "");
     esc.replace("\"", "");
-    opts += "<button type='button' class='w' onclick=\"document.getElementById('s').value='" + esc + "'\">";
-    opts += esc + " <span>" + String((long)WiFi.RSSI(i)) + " dBm</span></button>";
+    cachedWifiOpts += "<button type='button' class='w' onclick=\"document.getElementById('s').value='" + esc + "'\">";
+    cachedWifiOpts += esc + " <span>" + String((long)WiFi.RSSI(i)) + " dBm</span></button>";
   }
   WiFi.scanDelete();
-  if (!opts.length()) opts = "<p style='color:#94a3b8;font-size:13px'>Khong thay Wi-Fi 2.4GHz. Bam Quet lai.</p>";
+  if (!cachedWifiOpts.length()) {
+    cachedWifiOpts = "<p style='color:#94a3b8;font-size:13px'>Khong thay Wi-Fi 2.4GHz. Bam Quet lai.</p>";
+  }
+}
 
+void handlePortalRoot() {
   String html =
     "<!DOCTYPE html><html lang='vi'><head><meta charset='utf-8'>"
     "<meta name='viewport' content='width=device-width,initial-scale=1'>"
@@ -377,15 +383,16 @@ void handlePortalRoot() {
     ".btn{width:100%;padding:12px;border:none;border-radius:12px;background:#06b6d4;color:#052028;font-weight:700;font-size:15px;margin-top:14px;cursor:pointer}"
     ".btn2{background:#1f2937;color:#cbd5e1;margin-top:8px}</style></head><body><div class='c'>"
     "<h2>SmartHome Wi-Fi Setup</h2><p>Chon mang 2.4GHz va nhap IP may tinh chay Mosquitto</p>"
-    + opts +
+    + cachedWifiOpts +
     "<form method='POST' action='/save'>"
     "<label>Ten Wi-Fi (SSID)</label><input id='s' name='ssid' value='" + wifiSsid + "' required>"
     "<label>Mat khau Wi-Fi</label><input name='pass' type='password' placeholder='De trong neu mang mo'>"
     "<label>IP MQTT Broker (Laptop / PC)</label><input name='mqtt' value='" + mqttHost + "' required>"
     "<button class='btn' type='submit'>Luu &amp; Ket Noi</button></form>"
-    "<button class='btn btn2' onclick=\"location.href='/'\">Quet lai Wi-Fi</button>"
+    "<button class='btn btn2' onclick=\"location.href='/rescan'\">Quet lai Wi-Fi</button>"
     "<button class='btn btn2' onclick=\"location.href='/exit'\">Thoat Setup</button>"
     "</div></body></html>";
+  portalServer.sendHeader("Cache-Control", "no-store");
   portalServer.send(200, "text/html; charset=utf-8", html);
 }
 
@@ -418,18 +425,37 @@ void startSetupPortal() {
   portalActive = true;
   portalRestartAt = 0;
   mqttClient.disconnect();
-  WiFi.mode(WIFI_AP_STA);
+
+  // Quet Wi-Fi 1 lan TRUOC khi phat AP -> trang 192.168.4.1 mo tuc thi, khong treo!
+  WiFi.disconnect(false, false);
+  WiFi.mode(WIFI_STA);
+  delay(80);
+  refreshPortalScan();
+
+  IPAddress apIP(192, 168, 4, 1);
+  IPAddress netMask(255, 255, 255, 0);
+  WiFi.mode(WIFI_AP);
+  WiFi.softAPConfig(apIP, apIP, netMask); // Co dinh 192.168.4.1
   WiFi.softAP("SmartHome-Setup");
-  IPAddress apIP = WiFi.softAPIP();
+  delay(100);
   dnsServer.start(53, "*", apIP);
 
   portalServer.on("/", HTTP_GET, handlePortalRoot);
+  portalServer.on("/rescan", HTTP_GET, []() {
+    refreshPortalScan();
+    portalServer.sendHeader("Location", "http://192.168.4.1/", true);
+    portalServer.send(302, "text/plain", "");
+  });
   portalServer.on("/save", HTTP_POST, handlePortalSave);
   portalServer.on("/exit", HTTP_GET, []() {
     portalServer.send(200, "text/plain", "Dang thoat setup...");
     stopSetupPortal();
   });
-  portalServer.onNotFound(handlePortalRoot); // Captive portal redirect cho iOS/Android
+  // Redirect nhanh moi probe OS (iOS/Android) ve http://192.168.4.1/ thay vi quet Wi-Fi lai
+  portalServer.onNotFound([]() {
+    portalServer.sendHeader("Location", "http://192.168.4.1/", true);
+    portalServer.send(302, "text/plain", "");
+  });
   portalServer.begin();
 
   triggerShortBeep(180);
@@ -441,7 +467,7 @@ void startSetupPortal() {
     lcd->print("IP: 192.168.4.1 ");
   }
   Serial.printf("[PORTAL] Bat che do cai dat! Ket noi Wi-Fi 'SmartHome-Setup' -> http://%s\n",
-                apIP.toString().c_str());
+                WiFi.softAPIP().toString().c_str());
 }
 
 void stopSetupPortal() {
