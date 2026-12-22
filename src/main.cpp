@@ -133,6 +133,10 @@ float   smoothedTempC          = 0.0f;
 float   smoothedHumPct         = 0.0f;
 float   smoothedLdrPct         = 0.0f;
 bool    ldrInitialized         = false;
+int     ldrRawHist[5]          = {0, 0, 0, 0, 0};
+uint8_t ldrHistIdx             = 0;
+uint8_t ldrHistCount           = 0;
+int     ldrLastSpread          = 0;
 size_t  lcdScrollIdx           = 0;
 
 // Chong doi nut nhan (debounce) & da chuc nang (1 click / 2 click / giu 3s / giu 7s)
@@ -491,9 +495,9 @@ void handleSerial() {
         saveSchedulePrefs();
         Serial.println("[LDR-CAL] Da reset hieu chuan ve mac dinh (TOI=4095, SANG=0)");
       } else if (serialBuf.equalsIgnoreCase("info")) {
-        Serial.printf("[INFO] %s | Mode=%s | Sched=%s | MQTT=%s | T=%.1fC H=%.0f%% (ok=%d) | LDR=%d%% (raw=%d) | PIR=%s | Light=%d (%s)\n",
+        Serial.printf("[INFO] %s | Mode=%s | Sched=%s | MQTT=%s | T=%.1fC H=%.0f%% (ok=%d) | LDR=%d%% (raw=%d spread=%d dk=%u br=%u) | PIR=%s | Light=%d (%s)\n",
                       timeStr.c_str(), currentMode.c_str(), isNightSched ? "TOI(18-06)" : "NGAY",
-                      mqttHost.c_str(), tempC, humPct, dhtOk, ldrPct, ldrRaw, pirState.c_str(), lightOn, autoReason.c_str());
+                      mqttHost.c_str(), tempC, humPct, dhtOk, ldrPct, ldrRaw, ldrLastSpread, ldrDarkRaw, ldrBrightRaw, pirState.c_str(), lightOn, autoReason.c_str());
       } else if (serialBuf.equalsIgnoreCase("beep")) {
         triggerShortBeep(400);
         Serial.println("[BUZZER] Test bip 400ms!");
@@ -575,20 +579,38 @@ void updateLdr(unsigned long now) {
     lastLdrReadAt = now;
   }
 
-  // Lay 8 mau ADC -> sap xep -> bo mau thap nhat & cao nhat (trimmed mean)
-  int samples[8];
-  for (int i = 0; i < 8; i++) samples[i] = analogRead(PIN_LDR_ADC);
+  // Lay 12 mau ADC gian cach 1ms (loai bo gai nhieu Wi-Fi & nhap nhay den 50Hz)
+  int samples[12];
+  for (int i = 0; i < 12; i++) {
+    samples[i] = analogRead(PIN_LDR_ADC);
+    if (i < 11) delay(1);
+  }
   if (useBlankOut) {
     applyRgb(true, rgbR, rgbG, rgbB);
   }
-  for (int i = 0; i < 7; i++) {
-    for (int j = i + 1; j < 8; j++) {
+  // Sap xep -> bo 3 mau thap nhat & 3 mau cao nhat (trimmed mean 6 mau giua)
+  for (int i = 0; i < 11; i++) {
+    for (int j = i + 1; j < 12; j++) {
       if (samples[j] < samples[i]) { int tmp = samples[i]; samples[i] = samples[j]; samples[j] = tmp; }
     }
   }
+  ldrLastSpread = samples[11] - samples[0];
   long sum = 0;
-  for (int i = 1; i < 7; i++) sum += samples[i];
-  ldrRaw = (int)(sum / 6);
+  for (int i = 3; i < 9; i++) sum += samples[i];
+  int burstRaw = (int)(sum / 6);
+
+  // Bo loc TRUNG VI (Median 5 lan do lien tiep) -> triet tieu gai nhay dot ngot 0 <-> 4095!
+  ldrRawHist[ldrHistIdx] = burstRaw;
+  ldrHistIdx = (ldrHistIdx + 1) % 5;
+  if (ldrHistCount < 5) ldrHistCount++;
+  int medBuf[5];
+  for (uint8_t i = 0; i < ldrHistCount; i++) medBuf[i] = ldrRawHist[i];
+  for (uint8_t i = 0; i + 1 < ldrHistCount; i++) {
+    for (uint8_t j = i + 1; j < ldrHistCount; j++) {
+      if (medBuf[j] < medBuf[i]) { int tmp = medBuf[i]; medBuf[i] = medBuf[j]; medBuf[j] = tmp; }
+    }
+  }
+  ldrRaw = medBuf[ldrHistCount / 2];
 
   // Hieu chuan 2 diem luu NVS (ho tro ca chieu sang->raw giam lan raw tang)
   float rawPct = 0.0f;
@@ -1033,6 +1055,9 @@ void setup() {
   triggerShortBeep(120); // Bip ngan xac nhan coi hoat dong ngay luc khoi dong!
   pinMode(PIN_BUTTON, INPUT_PULLUP);
   pinMode(PIN_PIR_MOTION, INPUT_PULLDOWN);
+  pinMode(PIN_LDR_ADC, INPUT);
+  analogReadResolution(12);
+  analogSetPinAttenuation(PIN_LDR_ADC, ADC_11db);
 
   ledcAttach(PIN_RGB_R, 5000, 8);
   ledcAttach(PIN_RGB_G, 5000, 8);
