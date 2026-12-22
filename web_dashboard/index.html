@@ -506,12 +506,11 @@ function applyState(s) {
 
   const lp = s.ldr_pct ?? 0;
   const raw = s.ldr_raw ?? 0;
-  const ldrSuspect = s.esp_online && (raw === 0 || raw >= 4090);
-  setText("ldrVal", ldrSuspect ? "--" : `${lp}%`);
-  document.getElementById("ldrBar").style.width = `${ldrSuspect ? 0 : lp}%`;
+  setText("ldrVal", `${lp}%`);
+  document.getElementById("ldrBar").style.width = `${lp}%`;
   const dkPct = s.ldr_dark ?? 35, brPct = s.ldr_bright ?? 50;
   const lvl = s.is_dark ? "Trời tối" : (lp >= brPct ? "Đủ sáng" : "Ánh sáng vừa");
-  setText("ldrSub", ldrSuspect ? "Kiểm tra dây LDR (GPIO 1)" : `${lvl}`);
+  setText("ldrSub", lvl);
 
   const pv = document.getElementById("pirVal");
   setText("pirVal", (s.pir_state || "idle").toUpperCase());

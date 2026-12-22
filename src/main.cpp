@@ -592,29 +592,15 @@ void updateDht(unsigned long now) {
 }
 
 void updateLdr(unsigned long now) {
-  // Chong phan hoi den RGB: khi den dang bat, moi 1000ms tat RGB 4ms (mat nguoi khong thay)
-  // de doc anh sang moi truong that, tranh RGB tu chieu vao LDR lam ket 99%!
-  bool alarmBlink = overheatAlarm || intrusionAlarm;
-  bool useBlankOut = lightOn && !alarmBlink;
-  if (useBlankOut) {
-    if (now - lastLdrBlankAt < 1000) return;
-    lastLdrBlankAt = now;
-    lastLdrReadAt = now;
-    applyRgb(false, 0, 0, 0);
-    delay(4);
-  } else {
-    if (now - lastLdrReadAt < LDR_READ_MS) return;
-    lastLdrReadAt = now;
-  }
+  if (now - lastLdrReadAt < LDR_READ_MS) return;
+  lastLdrReadAt = now;
 
   // Lay 12 mau ADC gian cach 1ms (loai bo gai nhieu Wi-Fi & nhap nhay den 50Hz)
+  // Khong tat den RGB khi doc de tranh nhap nhay thay bang mat thuong (da co hieu chuan 2 diem NVS)
   int samples[12];
   for (int i = 0; i < 12; i++) {
     samples[i] = analogRead(PIN_LDR_ADC);
     if (i < 11) delay(1);
-  }
-  if (useBlankOut) {
-    applyRgb(true, rgbR, rgbG, rgbB);
   }
   // Sap xep -> bo 3 mau thap nhat & 3 mau cao nhat (trimmed mean 6 mau giua)
   for (int i = 0; i < 11; i++) {
