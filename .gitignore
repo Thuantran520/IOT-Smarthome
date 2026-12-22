@@ -1,0 +1,20 @@
+# Build & IDE caches
+.pio/
+.vscode/
+__pycache__/
+*.pyc
+
+# Secrets & local runtime data (NEVER commit to public repo!)
+include/secrets.h
+web_dashboard/telegram_config.json
+web_dashboard/smarthome.db
+.env
+
+# Personal documents (avoid exposing MSSV/names in public repo)
+*.docx
+
+# Large ML weights & legacy exploratory experiments
+*.pt
+*.onnx
+*.task
+vision_tracker/

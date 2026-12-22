@@ -1,0 +1,75 @@
+# IOT-Smarthome — ESP32-S3 Smart Home & Automation (076275)
+
+Hệ thống **Nhà thông minh (Smart Home / HomeKit-style)** chạy trên **YD-ESP32-S3-N16R8** với cảm biến môi trường, an ninh, điều khiển đa chế độ (`AUTO` / `MANUAL`), lịch trình **NTP (GMT+7)** lưu **Flash NVS**, **Web Dashboard** real-time lưu **SQLite**, và cảnh báo **Telegram Bot**.
+
+## 1. Phần cứng & Sơ đồ chân (`YD-ESP32-S3-N16R8`)
+
+Mở trực tiếp [web_dashboard/wiring_breadboard.html](web_dashboard/wiring_breadboard.html) bằng trình duyệt để xem sơ đồ cắm dây breadboard tương tác.
+
+| Linh kiện | Chân nối | GPIO / Nguồn ESP32-S3 |
+|---|---|---|
+| **DHT11** *(nhiệt độ, độ ẩm)* | `DATA` | `GPIO 4` (`3V3`, `GND`) |
+| **LDR 5528** *(ánh sáng + trở `10kΩ`)* | `node` | `GPIO 1` (`ADC1_CH0`) |
+| **PIR HW-416A** *(chuyển động)* | `OUT` | `GPIO 14` (`3V3`, `GND`) |
+| **RGB LED Module** | `R / G / B` | `GPIO 15 / 16 / 17` (PWM) |
+| **Active Buzzer** | `+` | `GPIO 18` |
+| **Button tại chỗ** *(chống dội `debounce`)* | 2 góc chéo | `GPIO 5` (`INPUT_PULLUP`, `GND`) |
+| **LCD 1602 I2C** | `SDA / SCL` | `GPIO 8 / 9` *(nguồn `5V` ngoài chung `GND`)* |
+
+> **Lưu ý:** Board `YD-ESP32-S3-N16R8` tránh các chân `35–37` (Octal PSRAM), `19–20` (USB CDC) và `0/3/45/46` (strapping).
+
+## 2. Cấu trúc thư mục
+
+```text
+├── include/
+│   ├── config.h              # Cấu hình chân GPIO, ngưỡng hysteresis, lịch & MQTT topics
+│   └── secrets.h.example     # Mẫu cấu hình Wi-Fi / MQTT (sao chép thành secrets.h)
+├── src/
+│   └── main.cpp              # Firmware ESP32-S3 non-blocking (millis, NTP, NVS, LCD, MQTT)
+├── web_dashboard/
+│   ├── server.py             # Server HTTP + SSE + SQLite + Telegram + MQTT
+│   ├── index.html            # Giao diện Web App Smart Home & biểu đồ lịch sử
+│   ├── wiring_breadboard.html# Sơ đồ cắm dây breadboard tương tác
+│   └── telegram_config.example.json
+├── platformio.ini            # Cấu hình PlatformIO (qio_opi, 16MB Flash, 8MB OPI PSRAM)
+└── WIRING_GUIDE.md
+```
+
+## 3. Hướng dẫn clone về laptop & chạy tiếp
+
+### Bước 1: Tạo file cấu hình bí mật (không commit lên Git)
+```powershell
+Copy-Item include\secrets.h.example include\secrets.h
+Copy-Item web_dashboard\telegram_config.example.json web_dashboard\telegram_config.json
+```
+Mở `include/secrets.h` và điền:
+- `WIFI_SSID`, `WIFI_PASS` (Wi-Fi **2.4GHz**)
+- `MQTT_HOST` (IP laptop đang chạy Mosquitto broker)
+
+### Bước 2: Biên dịch & nạp firmware bằng PlatformIO
+```powershell
+pio run -t upload -t monitor
+```
+*(Lệnh Serial hỗ trợ: `wifi` đổi mạng Wi-Fi, `info` xem trạng thái, `beep` test còi, `sim18` giả lập 18:30, `simoff` về giờ thật NTP, `auto` / `arm` / `disarm`.)*
+
+### Bước 3: Chạy Mosquitto MQTT & Web Dashboard
+Đảm bảo **Mosquitto** đang chạy trên cổng `1883`, cài thư viện `paho-mqtt` nếu laptop chưa có:
+```powershell
+pip install paho-mqtt
+python web_dashboard/server.py
+```
+Mở trình duyệt: **http://localhost:8080**
+
+*(Nếu chạy Mosquitto trên máy khác, đặt biến môi trường `MQTT_BROKER` trước khi chạy `server.py`.)*
+
+## 4. Tính năng chính
+- **Non-blocking `millis()`**, tự kết nối lại Wi-Fi & MQTT, phát hiện và báo lỗi cảm biến (`DHT11` / `PIR stuck`).
+- **2 chế độ `AUTO` / `MANUAL`:**
+  - `AUTO`: lịch bật/tắt theo **NTP (GMT+7)** + ngưỡng ánh sáng **hysteresis** (đều lưu bền vững trong **Flash NVS**) + tùy chọn kết hợp `PIR`.
+  - `MANUAL`: **nút nhấn tại chỗ (`debounce 50ms`)** xoay vòng `ĐỎ → XANH LÁ → XANH DƯƠNG → TẮT → TỰ ĐỘNG` và điều khiển từ xa qua Web App.
+- **Cơ sở dữ liệu SQLite** (`web_dashboard/smarthome.db`, gitignored) + **biểu đồ lịch sử SVG** (chạy offline).
+- **Cảnh báo Telegram Bot** (cooldown `30s`) khi quá nhiệt, có xâm nhập `PIR` hoặc lỗi cảm biến.
+- **Bảo mật:** toàn bộ thông tin nhạy cảm (`secrets.h`, `telegram_config.json`, `smarthome.db`) được chặn bởi `.gitignore`.
+
+## 5. Tài liệu & Giấy phép thư viện
+- `PubSubClient` (MIT), `ArduinoJson` (MIT), `DHT sensor library` (MIT), `Adafruit Unified Sensor` (Apache-2.0), `LiquidCrystal_I2C` (MIT), `paho-mqtt` (EPL/EDL).
