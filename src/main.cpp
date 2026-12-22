@@ -131,6 +131,10 @@ unsigned long pirLowSince      = 0;
 uint8_t dhtFailStreak          = 0;
 float   smoothedTempC          = 0.0f;
 float   smoothedHumPct         = 0.0f;
+float   dhtTempHist[5]         = {0, 0, 0, 0, 0};
+float   dhtHumHist[5]          = {0, 0, 0, 0, 0};
+uint8_t dhtHistIdx             = 0;
+uint8_t dhtHistCount           = 0;
 float   smoothedLdrPct         = 0.0f;
 bool    ldrInitialized         = false;
 int     ldrRawHist[5]          = {0, 0, 0, 0, 0};
@@ -546,17 +550,41 @@ void updateDht(unsigned long now) {
   h = constrain(h + HUM_OFFSET_PCT, 0.0f, 100.0f);
 
   dhtFailStreak = 0;
+
+  // Bo loc TRUNG VI 5 mau lien tiep -> loai bo gai nhieu dot ngot nhung van bam sat bien thien that
+  dhtTempHist[dhtHistIdx] = t;
+  dhtHumHist[dhtHistIdx]  = h;
+  dhtHistIdx = (dhtHistIdx + 1) % 5;
+  if (dhtHistCount < 5) dhtHistCount++;
+
+  float tMedBuf[5], hMedBuf[5];
+  for (uint8_t i = 0; i < dhtHistCount; i++) {
+    tMedBuf[i] = dhtTempHist[i];
+    hMedBuf[i] = dhtHumHist[i];
+  }
+  for (uint8_t i = 0; i + 1 < dhtHistCount; i++) {
+    for (uint8_t j = i + 1; j < dhtHistCount; j++) {
+      if (tMedBuf[j] < tMedBuf[i]) { float tmp = tMedBuf[i]; tMedBuf[i] = tMedBuf[j]; tMedBuf[j] = tmp; }
+      if (hMedBuf[j] < hMedBuf[i]) { float tmp = hMedBuf[i]; hMedBuf[i] = hMedBuf[j]; hMedBuf[j] = tmp; }
+    }
+  }
+  float tMed = tMedBuf[dhtHistCount / 2];
+  float hMed = hMedBuf[dhtHistCount / 2];
+
   if (!dhtOk) {
-    smoothedTempC = t;
-    smoothedHumPct = h;
+    smoothedTempC = tMed;
+    smoothedHumPct = hMed;
+    tempC = tMed;
+    humPct = hMed;
     dhtOk = true;
   } else {
-    // Bo qua gai nhay bat thuong > 4C / > 12% + lam muot EMA manh (alpha=0.15)
-    if (fabsf(t - smoothedTempC) <= 4.0f) smoothedTempC = 0.85f * smoothedTempC + 0.15f * t;
-    if (fabsf(h - smoothedHumPct) <= 12.0f) smoothedHumPct = 0.85f * smoothedHumPct + 0.15f * h;
+    // Lam muot EMA nhe (alpha=0.12) tren tin hieu trung vi
+    smoothedTempC  = 0.88f * smoothedTempC  + 0.12f * tMed;
+    smoothedHumPct = 0.88f * smoothedHumPct + 0.12f * hMed;
+    // Deadband chong nhay so le: chi doi so hien thi khi lech >= 0.3C / >= 2% RH
+    if (fabsf(smoothedTempC - tempC) >= 0.3f) tempC = smoothedTempC;
+    if (fabsf(smoothedHumPct - humPct) >= 2.0f) humPct = roundf(smoothedHumPct);
   }
-  tempC = smoothedTempC;
-  humPct = smoothedHumPct;
 
   // Vung tre (Hysteresis) canh bao qua nhiet
   if (tempC >= TEMP_ALARM_ON_C) overheatAlarm = true;

@@ -51,7 +51,7 @@ constexpr unsigned long PIR_STUCK_MAX_MS  = 30000;
 // Hang so thoi gian non-blocking (millis)
 constexpr unsigned long WIFI_RETRY_MS     = 10000;
 constexpr unsigned long MQTT_RETRY_MS     = 3000;
-constexpr unsigned long DHT_READ_MS       = 2000;
+constexpr unsigned long DHT_READ_MS       = 2500; // 2.5s giam tu nong DHT11 & giam loi doc khi Wi-Fi ban
 constexpr unsigned long LDR_READ_MS       = 250;
 constexpr unsigned long PIR_READ_MS       = 100;
 constexpr unsigned long LCD_UPDATE_MS     = 500;
