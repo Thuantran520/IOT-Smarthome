@@ -735,10 +735,10 @@ void factoryResetAndRestart() {
   for (int i = 0; i < 3; i++) {
     applyRgb(true, 255, 0, 0);
     setBuzzerPin(true);
-    delay(120);
+    delay(70);
     applyRgb(false, 0, 0, 0);
     setBuzzerPin(false);
-    delay(120);
+    delay(70);
   }
   Serial.println("[RESET] Da reset ve mac dinh! Khoi dong lai...");
   delay(200);
@@ -1104,7 +1104,6 @@ void setup() {
   pinMode(PIN_LED_STATUS, OUTPUT);
   pinMode(PIN_BUZZER, OUTPUT);
   setBuzzerPin(false);
-  triggerShortBeep(120); // Bip ngan xac nhan coi hoat dong ngay luc khoi dong!
   pinMode(PIN_BUTTON, INPUT_PULLUP);
   pinMode(PIN_PIR_MOTION, INPUT_PULLDOWN);
   pinMode(PIN_LDR_ADC, INPUT);
@@ -1114,7 +1113,16 @@ void setup() {
   ledcAttach(PIN_RGB_R, 5000, 8);
   ledcAttach(PIN_RGB_G, 5000, 8);
   ledcAttach(PIN_RGB_B, 5000, 8);
-  applyRgb(false, 0, 0, 0);
+
+  // Bip nhanh 3 lan + chop xanh duong moi khi bam nut RST / khoi dong lai
+  for (int i = 0; i < 3; i++) {
+    applyRgb(true, 0, 180, 255);
+    setBuzzerPin(true);
+    delay(70);
+    applyRgb(false, 0, 0, 0);
+    setBuzzerPin(false);
+    delay(70);
+  }
 
   dht.begin();
   initLcd();
