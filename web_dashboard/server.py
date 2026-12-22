@@ -10,6 +10,7 @@ Smart Home Web App Server (HTTP + SSE + SQLite + MQTT)
 import json
 import os
 import queue
+import socket
 import sqlite3
 import threading
 import time
@@ -75,8 +76,42 @@ state = {
 }
 
 last_db_save = 0.0
+last_sse_emit = 0.0
 last_tg_alert: dict[str, float] = {}
 TG_COOLDOWN_S = 30.0
+
+
+def get_lan_ip() -> str:
+    try:
+        s = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+        s.connect(("8.8.8.8", 80))
+        ip = s.getsockname()[0]
+        s.close()
+        return ip
+    except Exception:
+        return "127.0.0.1"
+
+
+LAN_IP = get_lan_ip()
+PHONE_URL = f"http://{LAN_IP}:{HTTP_PORT}"
+
+APP_MANIFEST = json.dumps({
+    "name": "Smart Home ESP32-S3",
+    "short_name": "SmartHome",
+    "description": "Bảng điều khiển nhà thông minh ESP32-S3 (076275)",
+    "start_url": "/",
+    "display": "standalone",
+    "background_color": "#090d16",
+    "theme_color": "#090d16",
+    "icons": [{"src": "/icon.svg", "sizes": "any", "type": "image/svg+xml"}],
+}, ensure_ascii=False).encode("utf-8")
+
+APP_ICON_SVG = (
+    '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128">'
+    '<rect width="128" height="128" rx="28" fill="#0f172a"/>'
+    '<path d="M64 26L22 58h12v40h22V74h16v24h22V58h12L64 26z" fill="#06b6d4"/>'
+    '<circle cx="64" cy="54" r="9" fill="#fde047"/></svg>'
+).encode("utf-8")
 
 
 def load_tg_config() -> dict:
@@ -201,9 +236,14 @@ def fetch_history(limit: int = 40) -> list[dict]:
             return []
 
 
-def broadcast_sse(log_msg: str | None = None):
+def broadcast_sse(log_msg: str | None = None, force: bool = False):
+    global last_sse_emit
+    now = time.time()
+    if not force and log_msg is None and (now - last_sse_emit < 0.25):
+        return
+    last_sse_emit = now
     with state_lock:
-        state["esp_online"] = (time.time() - state["last_seen"]) < 6.0
+        state["esp_online"] = (now - state["last_seen"]) < 6.0
         snap = dict(state)
     payload = json.dumps({"state": snap, "log": log_msg})
     for q in list(sse_clients):
@@ -284,13 +324,35 @@ class Handler(BaseHTTPRequestHandler):
             body = INDEX_PATH.read_bytes()
             self.send_response(200)
             self.send_header("Content-Type", "text/html; charset=utf-8")
+            self.send_header("Cache-Control", "no-store")
             self.send_header("Content-Length", str(len(body)))
+            self.end_headers()
+            self.wfile.write(body)
+        elif self.path == "/manifest.json":
+            self.send_response(200)
+            self.send_header("Content-Type", "application/manifest+json; charset=utf-8")
+            self.send_header("Content-Length", str(len(APP_MANIFEST)))
+            self.end_headers()
+            self.wfile.write(APP_MANIFEST)
+        elif self.path == "/icon.svg":
+            self.send_response(200)
+            self.send_header("Content-Type", "image/svg+xml")
+            self.send_header("Cache-Control", "public, max-age=86400")
+            self.send_header("Content-Length", str(len(APP_ICON_SVG)))
+            self.end_headers()
+            self.wfile.write(APP_ICON_SVG)
+        elif self.path == "/api/network":
+            body = json.dumps({"lan_ip": LAN_IP, "port": HTTP_PORT, "phone_url": PHONE_URL, "mqtt_broker": MQTT_BROKER}).encode("utf-8")
+            self.send_response(200)
+            self.send_header("Content-Type", "application/json")
+            self.send_header("Cache-Control", "no-store")
             self.end_headers()
             self.wfile.write(body)
         elif self.path.startswith("/api/history"):
             body = json.dumps(fetch_history(40)).encode("utf-8")
             self.send_response(200)
             self.send_header("Content-Type", "application/json")
+            self.send_header("Cache-Control", "no-store")
             self.end_headers()
             self.wfile.write(body)
         elif self.path == "/events":
@@ -301,7 +363,7 @@ class Handler(BaseHTTPRequestHandler):
             q: queue.Queue = queue.Queue(maxsize=20)
             sse_clients.append(q)
             try:
-                broadcast_sse("Client connected")
+                broadcast_sse("Client connected", force=True)
                 while True:
                     data = q.get()
                     self.wfile.write(f"data: {data}\n\n".encode("utf-8"))
@@ -357,5 +419,6 @@ class Handler(BaseHTTPRequestHandler):
 
 
 if __name__ == "__main__":
-    print(f"[SMART HOME WEB] Mở trình duyệt: http://localhost:{HTTP_PORT}")
+    print(f"[SMART HOME WEB] Tren may tinh:  http://localhost:{HTTP_PORT}")
+    print(f"[SMART HOME WEB] Tren dien thoai: {PHONE_URL}  (cung Wi-Fi/LAN)")
     ThreadingHTTPServer(("0.0.0.0", HTTP_PORT), Handler).serve_forever()

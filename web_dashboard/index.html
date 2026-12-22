@@ -2,276 +2,452 @@
 <html lang="vi">
 <head>
   <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Smart Home / HomeKit App — ESP32-S3 (076275)</title>
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+  <meta name="theme-color" content="#090d16" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <meta name="apple-mobile-web-app-title" content="SmartHome" />
+  <link rel="manifest" href="/manifest.json" />
+  <link rel="icon" type="image/svg+xml" href="/icon.svg" />
+  <link rel="apple-touch-icon" href="/icon.svg" />
+  <title>SmartHome — ESP32-S3</title>
   <style>
     :root {
-      --bg: #080c14;
-      --card: #111827;
-      --card-2: #0d131f;
-      --b: #223048;
-      --txt: #edf2fa;
-      --mut: #8fa1bc;
-      --c: #06b6d4;
-      --g: #10b981;
-      --a: #f59e0b;
-      --r: #ef4444;
+      --bg: #090d16;
+      --surface: #131a29;
+      --surface-2: #1a2336;
+      --border: rgba(255, 255, 255, 0.08);
+      --text: #f1f5f9;
+      --muted: #8fa2bf;
+      --cyan: #06b6d4;
+      --green: #10b981;
+      --amber: #f59e0b;
+      --red: #ef4444;
+      --radius: 18px;
     }
-    * { box-sizing: border-box; margin: 0; padding: 0; }
+    * { box-sizing: border-box; margin: 0; padding: 0; -webkit-tap-highlight-color: transparent; }
+    html, body {
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      min-height: 100dvh;
+      touch-action: manipulation;
+      overscroll-behavior-y: contain;
+    }
     body {
-      font-family: "Segoe UI", system-ui, -apple-system, sans-serif;
-      background: var(--bg); color: var(--txt); padding: 16px; line-height: 1.4;
+      padding: calc(12px + env(safe-area-inset-top)) 14px calc(86px + env(safe-area-inset-bottom));
     }
-    .wrap { max-width: 1200px; margin: 0 auto; display: grid; gap: 14px; }
-    header {
-      display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 12px;
-      background: var(--card); border: 1px solid var(--b); border-radius: 16px; padding: 16px 20px;
-    }
-    h1 { font-size: 1.25rem; font-weight: 700; }
-    .sub { color: var(--mut); font-size: 0.84rem; margin-top: 2px; }
-    .pills { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
-    .pill {
-      padding: 6px 13px; border-radius: 999px; font-size: 0.8rem; font-weight: 700;
-      border: 1px solid var(--b); background: #172033; color: #cbd5e1; font-family: Consolas, monospace;
-    }
-    .pill.on { background: rgba(16,185,129,.16); color: #6ee7b7; border-color: var(--g); }
-    .pill.off { background: rgba(239,68,68,.16); color: #fca5a5; border-color: var(--r); }
-    .pill.warn { background: rgba(245,158,11,.18); color: #fde68a; border-color: var(--a); }
+    .app { max-width: 780px; margin: 0 auto; }
 
-    .alarm-banner {
-      display: none; padding: 12px 16px; border-radius: 12px; font-weight: 700;
-      background: rgba(239,68,68,.20); border: 1px solid var(--r); color: #fecaca;
+    /* Header */
+    .topbar {
+      display: flex; justify-content: space-between; align-items: center; gap: 10px;
+      margin-bottom: 14px; padding: 4px 2px;
     }
-    .alarm-banner.show { display: block; }
+    .brand { display: flex; flex-direction: column; }
+    .brand h1 { font-size: 1.32rem; font-weight: 800; letter-spacing: -0.3px; }
+    .brand span { font-size: 0.78rem; color: var(--muted); }
+    .status-chip {
+      display: inline-flex; align-items: center; gap: 6px;
+      padding: 6px 12px; border-radius: 999px; font-size: 0.74rem; font-weight: 700;
+      background: rgba(239,68,68,0.16); color: #fca5a5; border: 1px solid rgba(239,68,68,0.35);
+      transition: background-color 0.2s, color 0.2s, border-color 0.2s;
+    }
+    .status-chip.online {
+      background: rgba(16,185,129,0.16); color: #6ee7b7; border-color: rgba(16,185,129,0.4);
+    }
+    .dot { width: 7px; height: 7px; border-radius: 50%; background: currentColor; }
 
-    .kpis { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 12px; }
+    .alarm-bar {
+      display: none; align-items: center; justify-content: space-between; gap: 8px;
+      background: rgba(239,68,68,0.2); border: 1px solid var(--red); color: #fecaca;
+      border-radius: 14px; padding: 11px 14px; margin-bottom: 12px; font-size: 0.86rem; font-weight: 700;
+    }
+    .alarm-bar.show { display: flex; }
+
+    /* Views (smooth switch, GPU only) */
+    .view { display: none; }
+    .view.active { display: block; animation: fadeIn 0.18s ease-out; }
+    @keyframes fadeIn { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: translateY(0); } }
+
+    .sec-title {
+      font-size: 0.74rem; font-weight: 700; text-transform: uppercase; letter-spacing: 0.8px;
+      color: var(--muted); margin: 14px 4px 8px;
+    }
+    .sec-title:first-child { margin-top: 2px; }
+
+    /* Sensor KPI Grid */
+    .grid-2 { display: grid; grid-template-columns: repeat(2, 1fr); gap: 10px; }
     .card {
-      background: var(--card); border: 1px solid var(--b); border-radius: 16px; padding: 16px;
+      background: var(--surface); border: 1px solid var(--border);
+      border-radius: var(--radius); padding: 14px;
     }
-    .card h2 {
-      font-size: 0.78rem; text-transform: uppercase; letter-spacing: 0.8px; color: var(--c); margin-bottom: 10px;
-    }
-    .big { font-size: 2.1rem; font-weight: 800; font-family: Consolas, monospace; }
-    .small { font-size: 0.82rem; color: var(--mut); margin-top: 4px; }
-    .bar-bg { height: 9px; background: #1e293b; border-radius: 999px; overflow: hidden; margin-top: 8px; }
-    .bar-fill { height: 100%; width: 0%; background: linear-gradient(90deg, var(--a), var(--c)); transition: width .25s; }
+    .kpi-label { font-size: 0.76rem; color: var(--muted); font-weight: 600; }
+    .kpi-val { font-size: 1.78rem; font-weight: 800; font-variant-numeric: tabular-nums; margin-top: 3px; line-height: 1.15; }
+    .kpi-sub { font-size: 0.74rem; color: var(--muted); margin-top: 4px; }
+    .bar-bg { height: 7px; background: #0b101b; border-radius: 999px; overflow: hidden; margin-top: 8px; }
+    .bar-fill { height: 100%; width: 0%; background: linear-gradient(90deg, var(--amber), var(--cyan)); transform-origin: left; transition: width 0.25s ease; }
 
-    .grid-2 { display: grid; grid-template-columns: 1fr 1.25fr; gap: 14px; }
-    @media (max-width: 900px) { .grid-2 { grid-template-columns: 1fr; } }
+    /* HomeKit Quick Control Tiles */
+    .tile {
+      display: flex; flex-direction: column; justify-content: space-between; min-height: 92px;
+      background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius);
+      padding: 13px; text-align: left; color: var(--text); cursor: pointer;
+      transition: transform 0.1s ease, background-color 0.2s ease, border-color 0.2s ease;
+    }
+    .tile:active { transform: scale(0.96); }
+    .tile.on { background: rgba(6,182,212,0.18); border-color: rgba(6,182,212,0.55); }
+    .tile.on-green { background: rgba(16,185,129,0.18); border-color: rgba(16,185,129,0.55); }
+    .tile.on-amber { background: rgba(245,158,11,0.18); border-color: rgba(245,158,11,0.55); }
+    .tile.on-red { background: rgba(239,68,68,0.22); border-color: rgba(239,68,68,0.6); }
+    .tile-icon { font-size: 1.25rem; }
+    .tile-name { font-size: 0.88rem; font-weight: 700; margin-top: 6px; }
+    .tile-state { font-size: 0.74rem; color: var(--muted); }
+    .tile.on .tile-state, .tile.on-green .tile-state, .tile.on-amber .tile-state, .tile.on-red .tile-state { color: #e2e8f0; }
 
-    .btn-row { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 12px; }
-    button {
-      flex: 1; min-width: 88px; padding: 10px 12px; border-radius: 11px;
-      border: 1px solid var(--b); background: #1b2538; color: var(--txt);
-      font-weight: 600; font-size: 0.84rem; cursor: pointer; transition: .15s;
+    /* Color Swatches */
+    .color-row { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; margin-top: 6px; }
+    .swatch {
+      width: 42px; height: 42px; border-radius: 50%; border: 2.5px solid rgba(255,255,255,0.22);
+      cursor: pointer; transition: transform 0.1s ease;
     }
-    button:hover { border-color: var(--c); filter: brightness(1.12); }
-    button.active { background: rgba(6,182,212,.22); border-color: var(--c); color: #67e8f9; }
-    button.danger { background: rgba(239,68,68,.18); border-color: var(--r); color: #fca5a5; }
-    .swatch-row { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
-    .color-btn {
-      width: 38px; height: 38px; min-width: 38px; flex: 0 0 auto; border-radius: 10px;
-      border: 2px solid rgba(255,255,255,0.25); cursor: pointer;
-    }
-    input[type=color] { width: 46px; height: 38px; border: none; background: transparent; cursor: pointer; }
-    input[type=time] {
-      background: #0d131f; color: var(--txt); border: 1px solid var(--b);
-      border-radius: 9px; padding: 8px 10px; font-family: Consolas, monospace; font-size: 0.92rem;
-    }
-    .sched-grid { display: flex; flex-wrap: wrap; gap: 12px; align-items: center; }
-    .sched-item { display: flex; flex-direction: column; gap: 4px; font-size: 0.78rem; color: var(--mut); }
+    .swatch:active { transform: scale(0.9); }
+    input[type=color] { width: 44px; height: 42px; border: none; background: transparent; cursor: pointer; }
 
+    /* Form Controls */
+    .field { display: flex; justify-content: space-between; align-items: center; gap: 12px; padding: 10px 0; border-bottom: 1px solid var(--border); }
+    .field:last-child { border-bottom: none; padding-bottom: 0; }
+    .field-label { font-size: 0.88rem; font-weight: 600; }
+    .field-sub { font-size: 0.74rem; color: var(--muted); }
+    input[type=time], input[type=number], input[type=text], input[type=password] {
+      background: #0b101b; color: var(--text); border: 1px solid rgba(255,255,255,0.14);
+      border-radius: 10px; padding: 9px 11px; font-size: 0.92rem; font-family: inherit;
+    }
+    input[type=text], input[type=password] { width: 100%; margin-top: 6px; }
+    .switch {
+      width: 46px; height: 26px; accent-color: var(--green); cursor: pointer;
+    }
+    .btn {
+      width: 100%; padding: 12px 14px; border-radius: 12px; border: 1px solid var(--border);
+      background: var(--surface-2); color: var(--text); font-weight: 700; font-size: 0.9rem;
+      cursor: pointer; transition: transform 0.1s ease, filter 0.15s; margin-top: 10px;
+    }
+    .btn:active { transform: scale(0.98); }
+    .btn.primary { background: var(--cyan); color: #052028; border-color: transparent; }
+    .btn-row { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-top: 8px; }
+    .btn-row .btn { margin-top: 0; }
+
+    /* Stats & Logs */
+    .stats-3 { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin-top: 10px; }
+    .stat-mini { background: #0c1220; border: 1px solid var(--border); border-radius: 12px; padding: 9px; text-align: center; }
+    .stat-mini b { display: block; font-size: 1rem; font-variant-numeric: tabular-nums; }
+    .stat-mini span { font-size: 0.7rem; color: var(--muted); }
     .logs {
-      background: var(--card-2); border: 1px solid var(--b); border-radius: 10px;
-      padding: 10px 12px; height: 150px; overflow-y: auto;
-      font-family: Consolas, monospace; font-size: 0.78rem; color: #b9c7db;
+      background: #0b101b; border: 1px solid var(--border); border-radius: 12px;
+      padding: 10px; max-height: 200px; overflow-y: auto;
+      font-family: ui-monospace, Consolas, monospace; font-size: 0.74rem; color: #cbd5e1;
     }
-    .logs div { padding: 3px 0; border-bottom: 1px solid rgba(255,255,255,.04); }
+    .logs div { padding: 4px 0; border-bottom: 1px solid rgba(255,255,255,0.04); }
+    .phone-url {
+      display: flex; align-items: center; justify-content: space-between; gap: 8px;
+      background: #0b101b; border: 1px solid rgba(6,182,212,0.35); border-radius: 12px;
+      padding: 10px 12px; margin-top: 8px; font-family: ui-monospace, Consolas, monospace; font-size: 0.85rem; color: #67e8f9;
+    }
+
+    /* Bottom Navigation Bar (Native App Feel) */
+    .bottom-nav {
+      position: fixed; left: 0; right: 0; bottom: 0;
+      padding: 8px 10px calc(8px + env(safe-area-inset-bottom));
+      background: rgba(11, 16, 27, 0.96);
+      border-top: 1px solid var(--border);
+      display: grid; grid-template-columns: repeat(4, 1fr); gap: 4px;
+      z-index: 20;
+    }
+    .nav-btn {
+      background: transparent; border: none; color: var(--muted);
+      display: flex; flex-direction: column; align-items: center; gap: 3px;
+      padding: 6px 2px; border-radius: 12px; font-size: 0.7rem; font-weight: 600;
+      cursor: pointer; transition: color 0.15s, background-color 0.15s;
+    }
+    .nav-btn .ico { font-size: 1.18rem; line-height: 1; }
+    .nav-btn.active { color: #67e8f9; background: rgba(6,182,212,0.12); }
+
+    /* Toast */
+    .toast {
+      position: fixed; top: calc(14px + env(safe-area-inset-top)); left: 50%;
+      transform: translate(-50%, -20px); opacity: 0; pointer-events: none;
+      background: #1e293b; color: #f8fafc; border: 1px solid rgba(255,255,255,0.15);
+      border-radius: 999px; padding: 8px 16px; font-size: 0.82rem; font-weight: 600;
+      transition: transform 0.2s ease, opacity 0.2s ease; z-index: 50;
+    }
+    .toast.show { opacity: 1; transform: translate(-50%, 0); }
+
+    @media (min-width: 720px) {
+      .grid-4-desktop { grid-template-columns: repeat(4, 1fr); }
+    }
   </style>
 </head>
 <body>
-<div class="wrap">
-  <header>
-    <div>
-      <h1>Smart Home / HomeKit App — ESP32-S3</h1>
-      <div class="sub">MQTT Topic: <code>nhom_iot/smarthome/*</code> &bull; SQLite History &bull; Học phần 076275</div>
+<div class="toast" id="toast">Đã gửi lệnh</div>
+
+<div class="app">
+  <header class="topbar">
+    <div class="brand">
+      <h1>SmartHome</h1>
+      <span id="subMeta">ESP32-S3 &bull; --:-- &bull; RSSI -- dBm</span>
     </div>
-    <div class="pills">
-      <div class="pill" id="clockPill">--:--</div>
-      <div class="pill" id="modePill">AUTO</div>
-      <div class="pill off" id="connPill">OFFLINE</div>
-    </div>
+    <div class="status-chip" id="connChip"><span class="dot"></span><span id="connTxt">Offline</span></div>
   </header>
 
-  <div class="alarm-banner" id="alarmBanner">&#9888; CẢNH BÁO AN NINH / QUÁ NHIỆT!</div>
-
-  <div class="kpis">
-    <div class="card">
-      <h2>Nhiệt Độ (DHT11)</h2>
-      <div class="big" style="color:#fb923c"><span id="tempVal">--</span><span style="font-size:1rem;color:var(--mut)"> °C</span></div>
-      <div class="small" id="dhtStatus">Chờ dữ liệu...</div>
-    </div>
-    <div class="card">
-      <h2>Độ Ẩm (DHT11)</h2>
-      <div class="big" style="color:#38bdf8"><span id="humVal">--</span><span style="font-size:1rem;color:var(--mut)"> %</span></div>
-      <div class="small" id="rssiTxt">Wi-Fi RSSI: -- dBm</div>
-    </div>
-    <div class="card">
-      <h2>Ánh Sáng (LDR 5528)</h2>
-      <div class="big" style="color:#facc15"><span id="ldrVal">--</span><span style="font-size:1rem;color:var(--mut)"> %</span></div>
-      <div class="bar-bg"><div class="bar-fill" id="ldrBar"></div></div>
-      <div class="small" id="ldrTxt">raw: --</div>
-    </div>
-    <div class="card">
-      <h2>Chuyển Động (PIR) &amp; Đèn</h2>
-      <div class="big" id="pirVal" style="font-size:1.6rem;color:#6ee7b7">IDLE</div>
-      <div class="small" id="reasonTxt">Đèn: -- &bull; Lý do: --</div>
-    </div>
+  <div class="alarm-bar" id="alarmBar">
+    <span id="alarmTxt">&#9888; CẢNH BÁO!</span>
+    <button class="btn" style="width:auto;margin:0;padding:6px 12px;font-size:0.76rem;" onclick="sendCmd({buzzer:false,armed:false}, 'Đã tắt còi tạm')">Tắt còi</button>
   </div>
 
-  <div class="grid-2">
-    <div class="card">
-      <h2>Bảng Điều Khiển Từ Xa (HomeKit Style)</h2>
-      <div class="btn-row">
-        <button id="btnAuto" onclick="sendCmd({mode:'auto', armed:true})">AUTO (18h + LDR)</button>
-        <button id="btnManual" onclick="sendCmd({mode:'manual', armed:false})">MANUAL</button>
+  <!-- TAB 1: HOME -->
+  <section class="view active" id="view-home">
+    <div class="sec-title">Cảm biến trực tiếp</div>
+    <div class="grid-2 grid-4-desktop">
+      <div class="card">
+        <div class="kpi-label">Nhiệt độ</div>
+        <div class="kpi-val" style="color:#fb923c" id="tempVal">--°</div>
+        <div class="kpi-sub" id="dhtSub">DHT11</div>
       </div>
-      <div class="btn-row">
-        <button id="btnLightOn" onclick="sendCmd({mode:'manual', light_on:true})">Bật Đèn RGB</button>
-        <button id="btnLightOff" onclick="sendCmd({mode:'manual', light_on:false})">Tắt Đèn RGB</button>
+      <div class="card">
+        <div class="kpi-label">Độ ẩm</div>
+        <div class="kpi-val" style="color:#38bdf8" id="humVal">--%</div>
+        <div class="kpi-sub" id="uptimeSub">Uptime --s</div>
       </div>
-      <div class="btn-row">
-        <button id="btnArm" onclick="toggleArm()">Chống trộm: ON</button>
-        <button id="btnBuz" class="danger" onclick="toggleBuzzer()">Test Còi Bíp</button>
+      <div class="card">
+        <div class="kpi-label">Ánh sáng</div>
+        <div class="kpi-val" style="color:#facc15" id="ldrVal">--%</div>
+        <div class="bar-bg"><div class="bar-fill" id="ldrBar"></div></div>
+        <div class="kpi-sub" id="ldrSub">raw --</div>
       </div>
-      <h2 style="margin-top:10px;">Chọn Màu Đèn Phòng (RGB PWM)</h2>
-      <div class="swatch-row">
-        <button class="color-btn" style="background:#ef4444" title="Đỏ" onclick="setColor(255,0,0)"></button>
-        <button class="color-btn" style="background:#22c55e" title="Xanh lá" onclick="setColor(0,255,0)"></button>
-        <button class="color-btn" style="background:#3b82f6" title="Xanh dương" onclick="setColor(0,0,255)"></button>
-        <button class="color-btn" style="background:#fed7aa" title="Ấm áp" onclick="setColor(255,220,180)"></button>
-        <button class="color-btn" style="background:#a855f7" title="Tím" onclick="setColor(180,0,255)"></button>
-        <input type="color" id="colorPicker" value="#ffdc84" onchange="onPickColor(this.value)" />
-        <span class="small" id="rgbTxt">RGB(255, 220, 180)</span>
+      <div class="card">
+        <div class="kpi-label">Chuyển động</div>
+        <div class="kpi-val" style="font-size:1.35rem;color:#6ee7b7;margin-top:8px;" id="pirVal">IDLE</div>
+        <div class="kpi-sub" id="reasonSub">Lý do: --</div>
       </div>
     </div>
 
+    <div class="sec-title">Điều khiển nhanh</div>
+    <div class="grid-2">
+      <button class="tile" id="tileLight" onclick="toggleLight()">
+        <span class="tile-icon">&#128161;</span>
+        <div><div class="tile-name">Đèn phòng RGB</div><div class="tile-state" id="tileLightSt">Đang tắt</div></div>
+      </button>
+      <button class="tile" id="tileMode" onclick="toggleMode()">
+        <span class="tile-icon">&#9881;&#65039;</span>
+        <div><div class="tile-name">Chế độ</div><div class="tile-state" id="tileModeSt">AUTO</div></div>
+      </button>
+      <button class="tile" id="tileArm" onclick="toggleArm()">
+        <span class="tile-icon">&#128737;&#65039;</span>
+        <div><div class="tile-name">Chống trộm</div><div class="tile-state" id="tileArmSt">Đang bật</div></div>
+      </button>
+      <button class="tile" id="tileBuz" onclick="toggleBuzzer()">
+        <span class="tile-icon">&#128276;</span>
+        <div><div class="tile-name">Còi báo động</div><div class="tile-state" id="tileBuzSt">Tắt</div></div>
+      </button>
+    </div>
+
+    <div class="sec-title">Màu đèn phòng</div>
     <div class="card">
-      <h2>Biểu Đồ Lịch Sử Real-Time (Lưu SQLite)</h2>
-      <svg id="chart" viewBox="0 0 560 190" width="100%" style="background:#0a0f18;border:1px solid var(--b);border-radius:10px;display:block;"></svg>
-      <div class="small" style="margin-top:8px;">
+      <div class="color-row">
+        <button class="swatch" style="background:#ef4444" aria-label="Đỏ" onclick="setColor(255,0,0,'Đỏ')"></button>
+        <button class="swatch" style="background:#22c55e" aria-label="Xanh lá" onclick="setColor(0,255,0,'Xanh lá')"></button>
+        <button class="swatch" style="background:#3b82f6" aria-label="Xanh dương" onclick="setColor(0,0,255,'Xanh dương')"></button>
+        <button class="swatch" style="background:#fed7aa" aria-label="Ấm áp" onclick="setColor(255,220,180,'Ấm áp')"></button>
+        <button class="swatch" style="background:#a855f7" aria-label="Tím" onclick="setColor(180,0,255,'Tím')"></button>
+        <input type="color" id="colorPicker" value="#ffdc84" onchange="onPickColor(this.value)" />
+        <span class="kpi-sub" id="rgbTxt" style="margin:0;">RGB(255, 220, 180)</span>
+      </div>
+    </div>
+  </section>
+
+  <!-- TAB 2: AUTOMATIONS -->
+  <section class="view" id="view-auto">
+    <div class="sec-title">Lịch bật / tắt đèn tự động (Lưu NVS)</div>
+    <div class="card">
+      <div class="field">
+        <div><div class="field-label">Bật lịch tự động</div><div class="field-sub" id="schedStatus">18:00 → 06:00</div></div>
+        <input type="checkbox" class="switch" id="schedEn" checked />
+      </div>
+      <div class="field">
+        <div class="field-label">Giờ bật đèn (ON)</div>
+        <input type="time" id="onTime" value="18:00" />
+      </div>
+      <div class="field">
+        <div class="field-label">Giờ tắt đèn (OFF)</div>
+        <input type="time" id="offTime" value="06:00" />
+      </div>
+      <button class="btn primary" onclick="saveSchedule()">Lưu Lịch Tự Động</button>
+      <div class="btn-row">
+        <button class="btn" onclick="sendCmd({sim_hour:18}, 'Giả lập 18:30')">Demo 18:30</button>
+        <button class="btn" onclick="sendCmd({sim_hour:-1}, 'Dùng giờ thật NTP')">Giờ thật NTP</button>
+      </div>
+    </div>
+
+    <div class="sec-title">Ngưỡng ánh sáng (Hysteresis — Lưu NVS)</div>
+    <div class="card">
+      <div class="field">
+        <div><div class="field-label">Bật đèn khi sáng &le; (%)</div><div class="field-sub">Trời tối</div></div>
+        <input type="number" id="ldrDark" min="5" max="90" value="35" style="width:86px;text-align:center;" />
+      </div>
+      <div class="field">
+        <div><div class="field-label">Tắt đèn khi sáng &ge; (%)</div><div class="field-sub">Trời sáng hẳn (chống nháy)</div></div>
+        <input type="number" id="ldrBright" min="10" max="98" value="50" style="width:86px;text-align:center;" />
+      </div>
+      <div class="field">
+        <div><div class="field-label">Cần thêm PIR (có người)</div><div class="field-sub" id="ldrRuleStatus">Tắt = chỉ cần tối là bật</div></div>
+        <input type="checkbox" class="switch" id="needPir" checked />
+      </div>
+      <button class="btn primary" onclick="saveLdrRule()">Lưu Ngưỡng Ánh Sáng</button>
+    </div>
+  </section>
+
+  <!-- TAB 3: CHARTS -->
+  <section class="view" id="view-chart">
+    <div class="sec-title">Biểu đồ lịch sử (SQLite)</div>
+    <div class="card">
+      <svg id="chart" viewBox="0 0 560 220" width="100%" style="background:#0a0f18;border:1px solid var(--border);border-radius:12px;display:block;"></svg>
+      <div class="kpi-sub" style="margin-top:8px;text-align:center;">
         <span style="color:#fb923c">&#9632; Nhiệt độ (°C)</span> &nbsp;&nbsp;
         <span style="color:#38bdf8">&#9632; Độ ẩm (%)</span> &nbsp;&nbsp;
         <span style="color:#facc15">&#9632; Ánh sáng (%)</span>
       </div>
+      <div class="stats-3">
+        <div class="stat-mini"><b style="color:#fb923c" id="stTemp">--</b><span>TB Nhiệt (°C)</span></div>
+        <div class="stat-mini"><b style="color:#38bdf8" id="stHum">--</b><span>TB Ẩm (%)</span></div>
+        <div class="stat-mini"><b style="color:#facc15" id="stLdr">--</b><span>TB Sáng (%)</span></div>
+      </div>
+      <button class="btn" onclick="loadHistory(true)">Làm mới biểu đồ</button>
     </div>
-  </div>
+  </section>
 
-  <div class="card">
-    <h2>Tự Động Hóa Theo Giờ (HomeKit Automation — Lưu NVS trên ESP32-S3)</h2>
-    <div class="sched-grid">
-      <label style="display:flex;align-items:center;gap:8px;cursor:pointer;font-size:0.88rem;font-weight:600;">
-        <input type="checkbox" id="schedEn" checked style="width:18px;height:18px;accent-color:var(--g);" />
-        Bật lịch tự động
-      </label>
-      <div class="sched-item">
-        <span>Giờ bật đèn (ON)</span>
-        <input type="time" id="onTime" value="18:00" />
+  <!-- TAB 4: SETTINGS & LOGS -->
+  <section class="view" id="view-set">
+    <div class="sec-title">Mở trên điện thoại (cùng Wi-Fi)</div>
+    <div class="card">
+      <div class="kpi-sub" style="margin:0;">Mở địa chỉ này trên Safari / Chrome điện thoại (chọn <b>Thêm vào Màn hình chính</b> để dùng như app thật):</div>
+      <div class="phone-url">
+        <span id="phoneUrl">http://--:8080</span>
+        <button class="btn" style="width:auto;margin:0;padding:5px 10px;font-size:0.75rem;" onclick="copyUrl()">Copy</button>
       </div>
-      <div class="sched-item">
-        <span>Giờ tắt đèn (OFF)</span>
-        <input type="time" id="offTime" value="06:00" />
-      </div>
-      <button style="flex:0 0 auto;min-width:140px;" class="active" onclick="saveSchedule()">Lưu Lịch Tự Động</button>
-      <button style="flex:0 0 auto;min-width:120px;" onclick="sendCmd({sim_hour:18})">Demo 18:30</button>
-      <button style="flex:0 0 auto;min-width:120px;" onclick="sendCmd({sim_hour:-1})">Giờ thật NTP</button>
-      <span class="small" id="schedStatus" style="margin-top:0;">Hiện tại: 18:00 → 06:00</span>
     </div>
-    <hr style="border:none;border-top:1px solid var(--b);margin:14px 0;" />
-    <div class="sched-grid">
-      <div class="sched-item">
-        <span>Bật đèn khi sáng &le; (%)</span>
-        <input type="number" id="ldrDark" min="5" max="90" value="35" style="width:90px;background:#0d131f;color:var(--txt);border:1px solid var(--b);border-radius:9px;padding:7px 10px;font-family:Consolas,monospace;" />
-      </div>
-      <div class="sched-item">
-        <span>Tắt đèn khi sáng &ge; (%)</span>
-        <input type="number" id="ldrBright" min="10" max="98" value="50" style="width:90px;background:#0d131f;color:var(--txt);border:1px solid var(--b);border-radius:9px;padding:7px 10px;font-family:Consolas,monospace;" />
-      </div>
-      <label style="display:flex;align-items:center;gap:8px;cursor:pointer;font-size:0.86rem;font-weight:600;">
-        <input type="checkbox" id="needPir" checked style="width:18px;height:18px;accent-color:var(--c);" />
-        Cần thêm PIR (có người)
-      </label>
-      <button style="flex:0 0 auto;min-width:160px;" class="active" onclick="saveLdrRule()">Lưu Ngưỡng Ánh Sáng</button>
-      <span class="small" id="ldrRuleStatus" style="margin-top:0;">Hiện tại: &le;35% / &ge;50%</span>
-    </div>
-  </div>
 
-  <div class="card">
-    <h2>Cảnh Báo Telegram Bot (Mở Rộng #2 — Nhóm 4 SV &bull; Cooldown 30s)</h2>
-    <div class="sched-grid">
-      <label style="display:flex;align-items:center;gap:8px;cursor:pointer;font-size:0.86rem;font-weight:600;">
-        <input type="checkbox" id="tgEn" checked style="width:18px;height:18px;accent-color:var(--g);" />
-        Bật Telegram
-      </label>
-      <div class="sched-item">
-        <span>Bot Token (lấy từ @BotFather)</span>
-        <input type="password" id="tgToken" placeholder="123456:ABC..." style="width:240px;background:#0d131f;color:var(--txt);border:1px solid var(--b);border-radius:9px;padding:7px 10px;font-family:Consolas,monospace;" />
+    <div class="sec-title">Cảnh báo Telegram Bot (Cooldown 30s)</div>
+    <div class="card">
+      <div class="field">
+        <div><div class="field-label">Bật cảnh báo Telegram</div><div class="field-sub" id="tgStatus">Chưa bật</div></div>
+        <input type="checkbox" class="switch" id="tgEn" />
       </div>
-      <div class="sched-item">
-        <span>Chat ID (lấy từ @userinfobot)</span>
-        <input type="text" id="tgChat" placeholder="987654321" style="width:160px;background:#0d131f;color:var(--txt);border:1px solid var(--b);border-radius:9px;padding:7px 10px;font-family:Consolas,monospace;" />
+      <div style="margin-top:10px;">
+        <div class="kpi-label">Bot Token (@BotFather)</div>
+        <input type="password" id="tgToken" placeholder="Để trống nếu giữ token cũ" />
       </div>
-      <button style="flex:0 0 auto;min-width:120px;" class="active" onclick="saveTelegram()">Lưu Telegram</button>
-      <button style="flex:0 0 auto;min-width:130px;" onclick="testTelegram()">Test Gửi Tin</button>
-      <span class="small" id="tgStatus" style="margin-top:0;">Chưa bật</span>
+      <div style="margin-top:10px;">
+        <div class="kpi-label">Chat ID (@userinfobot)</div>
+        <input type="text" id="tgChat" placeholder="Ví dụ: 987654321" />
+      </div>
+      <div class="btn-row" style="margin-top:12px;">
+        <button class="btn primary" onclick="saveTelegram()">Lưu Telegram</button>
+        <button class="btn" onclick="testTelegram()">Test Gửi Tin</button>
+      </div>
     </div>
-  </div>
 
-  <div class="card">
-    <h2>Nhật Ký Sự Kiện MQTT</h2>
+    <div class="sec-title">Nhật ký MQTT</div>
     <div class="logs" id="logBox"></div>
-  </div>
+  </section>
 </div>
 
+<!-- Native Bottom Nav -->
+<nav class="bottom-nav">
+  <button class="nav-btn active" data-tab="home" onclick="switchTab('home')"><span class="ico">&#127968;</span><span>Trang chủ</span></button>
+  <button class="nav-btn" data-tab="auto" onclick="switchTab('auto')"><span class="ico">&#9200;</span><span>Tự động</span></button>
+  <button class="nav-btn" data-tab="chart" onclick="switchTab('chart')"><span class="ico">&#128200;</span><span>Biểu đồ</span></button>
+  <button class="nav-btn" data-tab="set" onclick="switchTab('set')"><span class="ico">&#9881;&#65039;</span><span>Cài đặt</span></button>
+</nav>
+
 <script>
-let curArmed = true;
-let curBuz = false;
+let curTab = "home";
+let curState = { mode: "auto", armed: true, light_on: false, buzzer: false };
+let pendingState = null;
+let rafScheduled = false;
+let schedSynced = false;
+let lastChartHash = "";
+let toastTimer = null;
+
+function showToast(msg) {
+  const t = document.getElementById("toast");
+  t.textContent = msg;
+  t.classList.add("show");
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => t.classList.remove("show"), 1600);
+}
+
+function switchTab(name) {
+  curTab = name;
+  document.querySelectorAll(".view").forEach(v => v.classList.remove("active"));
+  document.getElementById("view-" + name).classList.add("active");
+  document.querySelectorAll(".nav-btn").forEach(b => b.classList.toggle("active", b.dataset.tab === name));
+  if (name === "chart") loadHistory(true);
+}
 
 function addLog(text) {
   const box = document.getElementById("logBox");
   const d = document.createElement("div");
   d.textContent = `[${new Date().toLocaleTimeString()}] ${text}`;
   box.prepend(d);
-  while (box.children.length > 40) box.removeChild(box.lastChild);
+  while (box.children.length > 35) box.removeChild(box.lastChild);
 }
 
-function sendCmd(obj) {
+function sendCmd(obj, label) {
   fetch("/api/cmd", {
     method: "POST",
-    headers: {"Content-Type": "application/json"},
-    body: JSON.stringify(obj)
-  });
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(obj),
+  }).catch(() => showToast("Lỗi gửi lệnh!"));
+  if (label) showToast(label);
 }
 
-function setColor(r, g, b) {
-  sendCmd({mode: "manual", light_on: true, r, g, b});
+function toggleLight() {
+  const next = !curState.light_on;
+  curState.light_on = next;
+  sendCmd({ mode: "manual", light_on: next }, next ? "Bật đèn RGB" : "Tắt đèn RGB");
+  applyState(curState);
+}
+function toggleMode() {
+  const next = curState.mode === "auto" ? "manual" : "auto";
+  curState.mode = next;
+  sendCmd({ mode: next, armed: next === "auto" }, next === "auto" ? "Chế độ AUTO" : "Chế độ MANUAL");
+  applyState(curState);
+}
+function toggleArm() {
+  const next = !curState.armed;
+  curState.armed = next;
+  sendCmd({ armed: next }, next ? "Đã bật chống trộm" : "Đã tắt chống trộm");
+  applyState(curState);
+}
+function toggleBuzzer() {
+  const next = !curState.buzzer;
+  curState.buzzer = next;
+  sendCmd({ buzzer: next }, next ? "Bật còi bíp" : "Tắt còi bíp");
+  applyState(curState);
+}
+function setColor(r, g, b, name) {
+  sendCmd({ mode: "manual", light_on: true, r, g, b }, `Màu ${name}`);
 }
 function onPickColor(hex) {
-  const r = parseInt(hex.slice(1,3), 16);
-  const g = parseInt(hex.slice(3,5), 16);
-  const b = parseInt(hex.slice(5,7), 16);
-  setColor(r, g, b);
+  setColor(parseInt(hex.slice(1,3),16), parseInt(hex.slice(3,5),16), parseInt(hex.slice(5,7),16), "tùy chọn");
 }
-function toggleArm() { sendCmd({armed: !curArmed}); }
-function toggleBuzzer() { curBuz = !curBuz; sendCmd({buzzer: curBuz}); }
+
 function pad2(n) { return String(n ?? 0).padStart(2, "0"); }
-let schedSyncedOnce = false;
 function saveSchedule() {
   const en = document.getElementById("schedEn").checked;
   const [on_h, on_m] = document.getElementById("onTime").value.split(":").map(Number);
   const [off_h, off_m] = document.getElementById("offTime").value.split(":").map(Number);
-  sendCmd({sched_enabled: en, on_h, on_m, off_h, off_m});
-  addLog(`Lưu lịch tự động: ${en ? "ON" : "OFF"} | ${pad2(on_h)}:${pad2(on_m)} -> ${pad2(off_h)}:${pad2(off_m)}`);
+  sendCmd({ sched_enabled: en, on_h, on_m, off_h, off_m }, "Đã lưu lịch NVS");
 }
 function saveLdrRule() {
   const dk = Math.max(5, Math.min(90, parseInt(document.getElementById("ldrDark").value || "35", 10)));
@@ -280,121 +456,165 @@ function saveLdrRule() {
   const np = document.getElementById("needPir").checked;
   document.getElementById("ldrDark").value = dk;
   document.getElementById("ldrBright").value = br;
-  sendCmd({ldr_dark: dk, ldr_bright: br, auto_need_pir: np});
-  addLog(`Lưu ngưỡng LDR: bật <= ${dk}%, tắt >= ${br}% | Cần PIR: ${np ? "CÓ" : "KHÔNG"}`);
+  sendCmd({ ldr_dark: dk, ldr_bright: br, auto_need_pir: np }, "Đã lưu ngưỡng LDR");
 }
+
 function saveTelegram() {
   const en = document.getElementById("tgEn").checked;
   const tok = document.getElementById("tgToken").value.trim();
   const chat = document.getElementById("tgChat").value.trim();
   fetch("/api/telegram", {
     method: "POST",
-    headers: {"Content-Type": "application/json"},
-    body: JSON.stringify({action: "save", enabled: en, bot_token: tok, chat_id: chat})
-  }).then(() => addLog(`Đã lưu cấu hình Telegram (${en ? "BẬT" : "TẮT"})`));
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ action: "save", enabled: en, bot_token: tok, chat_id: chat }),
+  }).then(() => showToast("Đã lưu Telegram"));
 }
 function testTelegram() {
   fetch("/api/telegram", {
     method: "POST",
-    headers: {"Content-Type": "application/json"},
-    body: JSON.stringify({action: "test"})
-  }).then(() => addLog("Đã gửi yêu cầu test Telegram..."));
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ action: "test" }),
+  }).then(() => showToast("Đang gửi tin test..."));
+}
+function copyUrl() {
+  const txt = document.getElementById("phoneUrl").textContent;
+  navigator.clipboard?.writeText(txt).then(() => showToast("Đã copy URL!"));
 }
 
-function drawChart(rows) {
-  const svg = document.getElementById("chart");
-  const W = 560, H = 190, P = 24;
-  if (!rows || rows.length < 2) {
-    svg.innerHTML = `<text x="280" y="98" text-anchor="middle" fill="#64748b" font-size="12">Đang thu thập dữ liệu vào SQLite...</text>`;
-    return;
-  }
-  const xStep = (W - P * 2) / (rows.length - 1);
-  const mkLine = (vals, minV, maxV, col) => {
-    const pts = vals.map((v, i) => {
-      const x = P + i * xStep;
-      const norm = Math.max(0, Math.min(1, (v - minV) / (maxV - minV)));
-      const y = H - P - norm * (H - P * 2);
-      return `${x.toFixed(1)},${y.toFixed(1)}`;
-    }).join(" ");
-    return `<polyline fill="none" stroke="${col}" stroke-width="2.2" points="${pts}"/>`;
-  };
-  let grid = "";
-  for (let i = 0; i <= 4; i++) {
-    const y = P + (i / 4) * (H - P * 2);
-    grid += `<line x1="${P}" y1="${y}" x2="${W-P}" y2="${y}" stroke="#1e293b" stroke-width="1"/>`;
-  }
-  const tLine = mkLine(rows.map(r => r.temp_c), 15, 45, "#fb923c");
-  const hLine = mkLine(rows.map(r => r.hum_pct), 0, 100, "#38bdf8");
-  const lLine = mkLine(rows.map(r => r.ldr_pct), 0, 100, "#facc15");
-  const lbl = `<text x="${P}" y="${H-6}" fill="#64748b" font-size="9">${rows[0].t}</text>` +
-              `<text x="${W-P}" y="${H-6}" text-anchor="end" fill="#64748b" font-size="9">${rows[rows.length-1].t}</text>`;
-  svg.innerHTML = grid + lLine + hLine + tLine + lbl;
-}
+function applyState(s) {
+  curState = s;
+  const cc = document.getElementById("connChip");
+  cc.classList.toggle("online", !!s.esp_online);
+  document.getElementById("connTxt").textContent = s.esp_online ? "Online" : "Offline";
+  document.getElementById("subMeta").textContent = `ESP32-S3 • ${s.time_str || "--:--"}${s.night_sched ? " (Tối)" : ""} • ${s.rssi || 0} dBm`;
 
-function loadHistory() {
-  fetch("/api/history").then(r => r.json()).then(drawChart).catch(() => {});
-}
+  document.getElementById("tempVal").textContent = s.dht_ok ? `${Number(s.temp_c).toFixed(1)}°` : "ERR";
+  document.getElementById("dhtSub").textContent = s.dht_ok ? (s.alarm_heat ? "Quá nhiệt!" : "DHT11 ổn định") : "Lỗi DHT11";
+  document.getElementById("humVal").textContent = s.dht_ok ? `${Number(s.hum_pct).toFixed(0)}%` : "--";
+  document.getElementById("uptimeSub").textContent = `Uptime ${s.uptime_s || 0}s`;
 
-const es = new EventSource("/events");
-es.onmessage = (e) => {
-  const {state: s, log} = JSON.parse(e.data);
-  if (log) addLog(log);
-
-  const cp = document.getElementById("connPill");
-  cp.className = "pill " + (s.esp_online ? "on" : "off");
-  cp.textContent = s.esp_online ? "ESP32 ONLINE" : "OFFLINE";
-
-  document.getElementById("clockPill").textContent = s.time_str + (s.night_sched ? " (TỐI)" : "");
-  const mp = document.getElementById("modePill");
-  mp.textContent = s.mode.toUpperCase();
-  mp.className = "pill " + (s.mode === "auto" ? "on" : "warn");
-
-  document.getElementById("tempVal").textContent = s.dht_ok ? s.temp_c.toFixed(1) : "ERR";
-  document.getElementById("humVal").textContent = s.dht_ok ? s.hum_pct.toFixed(0) : "--";
-  document.getElementById("dhtStatus").textContent = s.dht_ok ? (s.alarm_heat ? "⚠ QUÁ NHIỆT >= 35°C!" : "Ổn định (đã hiệu chuẩn -1.7°C)") : "Lỗi đọc cảm biến DHT11";
-  document.getElementById("rssiTxt").textContent = `Wi-Fi RSSI: ${s.rssi} dBm | Uptime: ${s.uptime_s}s`;
-
-  document.getElementById("ldrVal").textContent = s.ldr_pct;
-  document.getElementById("ldrBar").style.width = s.ldr_pct + "%";
-  const lvl = s.ldr_pct < 35 ? "TỐI" : (s.ldr_pct <= 65 ? "VỪA" : "SÁNG");
-  document.getElementById("ldrTxt").textContent = `Mức: ${lvl} | raw: ${s.ldr_raw}`;
+  const lp = s.ldr_pct ?? 0;
+  document.getElementById("ldrVal").textContent = `${lp}%`;
+  document.getElementById("ldrBar").style.width = `${lp}%`;
+  const lvl = lp < 35 ? "Tối" : (lp <= 65 ? "Vừa" : "Sáng");
+  document.getElementById("ldrSub").textContent = `${lvl} • raw ${s.ldr_raw ?? 0}`;
 
   const pv = document.getElementById("pirVal");
-  pv.textContent = s.pir_state.toUpperCase();
+  pv.textContent = (s.pir_state || "idle").toUpperCase();
   pv.style.color = s.pir_motion ? "#ef4444" : (s.pir_stuck ? "#f59e0b" : "#6ee7b7");
-  document.getElementById("reasonTxt").textContent = `Đèn: ${s.light_on ? "BẬT" : "TẮT"} • Lý do: ${s.auto_reason}`;
+  document.getElementById("reasonSub").textContent = `${s.light_on ? "Đèn bật" : "Đèn tắt"} • ${s.auto_reason || "OFF"}`;
 
-  curArmed = !!s.armed;
-  document.getElementById("btnArm").textContent = `Chống trộm: ${curArmed ? "ON" : "OFF"}`;
-  document.getElementById("btnAuto").className = s.mode === "auto" ? "active" : "";
-  document.getElementById("btnManual").className = s.mode === "manual" ? "active" : "";
-  document.getElementById("rgbTxt").textContent = `RGB(${s.r}, ${s.g}, ${s.b})`;
+  const tl = document.getElementById("tileLight");
+  tl.className = "tile" + (s.light_on ? " on-amber" : "");
+  document.getElementById("tileLightSt").textContent = s.light_on ? "Đang bật" : "Đang tắt";
+
+  const tm = document.getElementById("tileMode");
+  tm.className = "tile" + (s.mode === "auto" ? " on-green" : " on");
+  document.getElementById("tileModeSt").textContent = s.mode === "auto" ? "Tự động (AUTO)" : "Thủ công";
+
+  const ta = document.getElementById("tileArm");
+  ta.className = "tile" + (s.armed ? " on" : "");
+  document.getElementById("tileArmSt").textContent = s.armed ? "Đang bảo vệ" : "Đã tắt";
+
+  const tb = document.getElementById("tileBuz");
+  tb.className = "tile" + (s.buzzer ? " on-red" : "");
+  document.getElementById("tileBuzSt").textContent = s.buzzer ? "Đang kêu" : "Tắt";
+
+  document.getElementById("rgbTxt").textContent = `RGB(${s.r ?? 255}, ${s.g ?? 220}, ${s.b ?? 180})`;
+
+  const ab = document.getElementById("alarmBar");
+  if (s.alarm_heat || s.alarm_pir) {
+    ab.classList.add("show");
+    document.getElementById("alarmTxt").textContent = s.alarm_heat ? "⚠ CẢNH BÁO QUÁ NHIỆT >= 35°C!" : "⚠ PHÁT HIỆN CHUYỂN ĐỘNG PIR!";
+  } else ab.classList.remove("show");
+
   document.getElementById("tgStatus").textContent = s.tg_enabled ? "Đang BẬT (tự cảnh báo)" : "Chưa bật / thiếu Token";
 
   if (s.on_h !== undefined) {
-    const lbl = `${pad2(s.on_h)}:${pad2(s.on_m)} → ${pad2(s.off_h)}:${pad2(s.off_m)}`;
-    document.getElementById("schedStatus").textContent = `Đang lưu: ${s.sched_enabled ? "BẬT" : "TẮT"} | ${lbl}`;
-    document.getElementById("ldrRuleStatus").textContent = `Đang lưu: ≤${s.ldr_dark}% / ≥${s.ldr_bright}% | ${s.auto_need_pir ? "Tối+PIR" : "Chỉ Tối"}`;
-    if (!schedSyncedOnce && s.esp_online) {
-      schedSyncedOnce = true;
+    document.getElementById("schedStatus").textContent = `${s.sched_enabled ? "Bật" : "Tắt"} • ${pad2(s.on_h)}:${pad2(s.on_m)} → ${pad2(s.off_h)}:${pad2(s.off_m)}`;
+    document.getElementById("ldrRuleStatus").textContent = `Đang lưu: ≤${s.ldr_dark}% / ≥${s.ldr_bright}% (${s.auto_need_pir ? "Tối+PIR" : "Chỉ Tối"})`;
+    if (!schedSynced && s.esp_online) {
+      schedSynced = true;
       document.getElementById("schedEn").checked = !!s.sched_enabled;
       document.getElementById("onTime").value = `${pad2(s.on_h)}:${pad2(s.on_m)}`;
       document.getElementById("offTime").value = `${pad2(s.off_h)}:${pad2(s.off_m)}`;
       document.getElementById("ldrDark").value = s.ldr_dark ?? 35;
       document.getElementById("ldrBright").value = s.ldr_bright ?? 50;
       document.getElementById("needPir").checked = !!s.auto_need_pir;
+      document.getElementById("tgEn").checked = !!s.tg_enabled;
     }
   }
+}
 
-  const ab = document.getElementById("alarmBanner");
-  if (s.alarm_heat || s.alarm_pir) {
-    ab.classList.add("show");
-    ab.textContent = s.alarm_heat ? "⚠ CẢNH BÁO QUÁ NHIỆT (>= 35°C)!" : "⚠ CẢNH BÁO PHÁT HIỆN CHUYỂN ĐỘNG!";
-  } else ab.classList.remove("show");
-};
+function drawChart(rows) {
+  const hash = rows.length ? `${rows.length}:${rows[rows.length-1].t}:${rows[rows.length-1].temp_c}` : "0";
+  if (hash === lastChartHash) return;
+  lastChartHash = hash;
 
-loadHistory();
-setInterval(loadHistory, 4000);
+  const svg = document.getElementById("chart");
+  const W = 560, H = 220, P = 24;
+  if (!rows || rows.length < 2) {
+    svg.innerHTML = `<text x="280" y="112" text-anchor="middle" fill="#64748b" font-size="13">Đang thu thập dữ liệu SQLite...</text>`;
+    return;
+  }
+  const avg = (arr) => (arr.reduce((a, b) => a + b, 0) / arr.length);
+  document.getElementById("stTemp").textContent = avg(rows.map(r => r.temp_c)).toFixed(1);
+  document.getElementById("stHum").textContent = avg(rows.map(r => r.hum_pct)).toFixed(0);
+  document.getElementById("stLdr").textContent = avg(rows.map(r => r.ldr_pct)).toFixed(0);
+
+  const step = (W - P * 2) / (rows.length - 1);
+  const line = (vals, minV, maxV, col) => {
+    const pts = vals.map((v, i) => {
+      const x = P + i * step;
+      const y = H - P - Math.max(0, Math.min(1, (v - minV) / (maxV - minV))) * (H - P * 2);
+      return `${x.toFixed(1)},${y.toFixed(1)}`;
+    }).join(" ");
+    return `<polyline fill="none" stroke="${col}" stroke-width="2.4" stroke-linejoin="round" points="${pts}"/>`;
+  };
+  let grid = "";
+  for (let i = 0; i <= 4; i++) {
+    const y = P + (i / 4) * (H - P * 2);
+    grid += `<line x1="${P}" y1="${y}" x2="${W-P}" y2="${y}" stroke="#1e293b" stroke-width="1"/>`;
+  }
+  svg.innerHTML = grid +
+    line(rows.map(r => r.ldr_pct), 0, 100, "#facc15") +
+    line(rows.map(r => r.hum_pct), 0, 100, "#38bdf8") +
+    line(rows.map(r => r.temp_c), 15, 45, "#fb923c") +
+    `<text x="${P}" y="${H-6}" fill="#64748b" font-size="10">${rows[0].t}</text>` +
+    `<text x="${W-P}" y="${H-6}" text-anchor="end" fill="#64748b" font-size="10">${rows[rows.length-1].t}</text>`;
+}
+
+function loadHistory(force) {
+  if (!force && curTab !== "chart") return;
+  fetch("/api/history").then(r => r.json()).then(drawChart).catch(() => {});
+}
+
+function connectSSE() {
+  const es = new EventSource("/events");
+  es.onmessage = (e) => {
+    const { state: s, log } = JSON.parse(e.data);
+    if (log) addLog(log);
+    pendingState = s;
+    if (!rafScheduled) {
+      rafScheduled = true;
+      requestAnimationFrame(() => {
+        rafScheduled = false;
+        if (pendingState) applyState(pendingState);
+      });
+    }
+  };
+  es.onerror = () => {
+    es.close();
+    setTimeout(connectSSE, 2000);
+  };
+}
+
+fetch("/api/network").then(r => r.json()).then(n => {
+  document.getElementById("phoneUrl").textContent = n.phone_url;
+}).catch(() => {});
+
+connectSSE();
+setInterval(() => loadHistory(false), 5000);
 </script>
 </body>
 </html>
