@@ -652,9 +652,6 @@ void updateLdr(unsigned long now) {
 }
 
 void updatePir(unsigned long now) {
-  if (now - lastPirReadAt < PIR_READ_MS) return;
-  lastPirReadAt = now;
-
   if (now < PIR_WARMUP_MS) {
     pirMotion = false;
     pirStuck = false;
@@ -662,11 +659,17 @@ void updatePir(unsigned long now) {
     return;
   }
 
-  // Da mau chong gai nhieu Wi-Fi/RF (5 mau x 10ms, >= 4/5 HIGH moi tinh)
+  // Non-blocking: moi 20ms doc 1 mau, luu vao 5-mau vong tron (>= 4/5 HIGH moi tinh)
+  // Khong dung delay(10) de MQTT / nut bam phan hoi tuc thi (< 5ms)!
+  static unsigned long lastPirSampleAt = 0;
+  static uint8_t pirRing = 0;
+  if (now - lastPirSampleAt < 20) return;
+  lastPirSampleAt = now;
+
+  pirRing = ((pirRing << 1) & 0x1F) | (digitalRead(PIN_PIR_MOTION) == HIGH ? 1 : 0);
   uint8_t highVotes = 0;
   for (uint8_t i = 0; i < 5; i++) {
-    if (digitalRead(PIN_PIR_MOTION) == HIGH) highVotes++;
-    if (i < 4) delay(10);
+    if (pirRing & (1 << i)) highVotes++;
   }
   bool raw = (highVotes >= 4);
 
@@ -974,7 +977,14 @@ void handleMqttMsg(char* topic, byte* payload, unsigned int length) {
   if (doc["r"].is<int>()) rgbR = constrain(doc["r"].as<int>(), 0, 255);
   if (doc["g"].is<int>()) rgbG = constrain(doc["g"].as<int>(), 0, 255);
   if (doc["b"].is<int>()) rgbB = constrain(doc["b"].as<int>(), 0, 255);
-  if (doc["buzzer"].is<bool>()) manualBuzzer = doc["buzzer"].as<bool>();
+  if (doc["buzzer"].is<bool>()) {
+    bool bz = doc["buzzer"].as<bool>();
+    manualBuzzer = bz;
+    // Khi bam TAT COI luc dang bao dong PIR -> tat ca chong trom tam thoi de im ngay!
+    if (!bz && intrusionAlarm) {
+      armed = false;
+    }
+  }
 
   bool schedChanged = false;
   if (doc["sched_enabled"].is<bool>()) { schedEnabled = doc["sched_enabled"].as<bool>(); schedChanged = true; }
@@ -1016,6 +1026,8 @@ void handleMqttMsg(char* topic, byte* payload, unsigned int length) {
 
   Serial.printf("[CMD] mode=%s | armed=%d | light=%d | RGB=(%u,%u,%u) | buz=%d\n",
                 currentMode.c_str(), armed, lightOn, rgbR, rgbG, rgbB, manualBuzzer);
+  // Cap nhat ngay co cau chap hanh TRUOC khi gui telemetry xac nhan -> Web App dong bo tuc thi!
+  updateActuators(millis());
   publishTelemetry();
 }
 

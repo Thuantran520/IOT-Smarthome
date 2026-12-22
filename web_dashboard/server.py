@@ -547,8 +547,15 @@ class Handler(BaseHTTPRequestHandler):
             raw = self.rfile.read(ln) if ln else b"{}"
             try:
                 cmd = json.loads(raw.decode("utf-8"))
+                # Cap nhat state ngay lap tuc (optimistic) de moi tab Web dong bo tuc thi!
+                with state_lock:
+                    for k in ("mode", "armed", "light_on", "r", "g", "b", "buzzer",
+                              "sched_enabled", "on_h", "on_m", "off_h", "off_m",
+                              "ldr_dark", "ldr_bright", "auto_need_pir"):
+                        if k in cmd:
+                            state[k] = cmd[k]
                 mqtt_client.publish(TOPIC_CMD, json.dumps(cmd))
-                broadcast_sse(f"CMD -> {json.dumps(cmd)}")
+                broadcast_sse(f"CMD -> {json.dumps(cmd)}", force=True)
             except Exception:
                 pass
             self.send_response(200)

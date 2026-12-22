@@ -383,6 +383,12 @@ let rafScheduled = false;
 let schedSynced = false;
 let lastChartHash = "";
 let toastTimer = null;
+const lockKeys = {};
+
+function lockOptimistic(keys, ms = 1200) {
+  const until = Date.now() + ms;
+  keys.forEach(k => lockKeys[k] = until);
+}
 
 function showToast(msg) {
   const t = document.getElementById("toast");
@@ -420,26 +426,39 @@ function sendCmd(obj, label) {
 function toggleLight() {
   const next = !curState.light_on;
   curState.light_on = next;
+  curState.mode = "manual";
+  lockOptimistic(["light_on", "mode"]);
   sendCmd({ mode: "manual", light_on: next }, next ? "Bật đèn RGB" : "Tắt đèn RGB");
-  applyState(curState);
+  applyState(curState, true);
 }
 function toggleMode() {
   const next = curState.mode === "auto" ? "manual" : "auto";
   curState.mode = next;
+  curState.armed = (next === "auto");
+  lockOptimistic(["mode", "armed"]);
   sendCmd({ mode: next, armed: next === "auto" }, next === "auto" ? "Chế độ AUTO" : "Chế độ MANUAL");
-  applyState(curState);
+  applyState(curState, true);
 }
 function toggleArm() {
   const next = !curState.armed;
   curState.armed = next;
+  lockOptimistic(["armed"]);
   sendCmd({ armed: next }, next ? "Đã bật chống trộm" : "Đã tắt chống trộm");
-  applyState(curState);
+  applyState(curState, true);
 }
 function toggleBuzzer() {
   const next = !curState.buzzer;
   curState.buzzer = next;
-  sendCmd({ buzzer: next }, next ? "Bật còi bíp" : "Tắt còi bíp");
-  applyState(curState);
+  if (!next) {
+    curState.alarm_pir = false;
+    curState.armed = false;
+    lockOptimistic(["buzzer", "alarm_pir", "armed"]);
+    sendCmd({ buzzer: false, armed: false }, "Đã tắt còi báo động");
+  } else {
+    lockOptimistic(["buzzer"]);
+    sendCmd({ buzzer: true }, "Bật còi bíp");
+  }
+  applyState(curState, true);
 }
 function setColor(r, g, b, name) {
   sendCmd({ mode: "manual", light_on: true, r, g, b }, `Màu ${name}`);
@@ -492,7 +511,13 @@ function setText(id, val) {
   if (el && el.textContent !== val) el.textContent = val;
 }
 
-function applyState(s) {
+function applyState(s, fromOptimistic = false) {
+  const now = Date.now();
+  if (!fromOptimistic) {
+    ["light_on", "mode", "armed", "buzzer", "alarm_pir"].forEach(k => {
+      if (lockKeys[k] && now < lockKeys[k]) s[k] = curState[k];
+    });
+  }
   curState = s;
   const cc = document.getElementById("connChip");
   cc.classList.toggle("online", !!s.esp_online);
