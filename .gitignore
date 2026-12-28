@@ -12,6 +12,7 @@ web_dashboard/smarthome.db
 
 # Personal documents (avoid exposing MSSV/names in public repo)
 *.docx
+*.pdf
 
 # Large ML weights & legacy exploratory experiments
 *.pt
