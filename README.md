@@ -6,15 +6,16 @@ Hệ thống **Quản lý & Điều khiển Phòng Khách sạn Thông minh (Sma
 
 Mở trực tiếp [web_dashboard/wiring_breadboard.html](web_dashboard/wiring_breadboard.html) bằng trình duyệt để xem sơ đồ cắm dây breadboard tương tác.
 
-| Linh kiện | Chân nối | GPIO / Nguồn ESP32-S3 |
-|---|---|---|
-| **RC522 RFID** *(thẻ từ khách sạn)* | `SDA/SCK/MOSI/MISO/RST` | `GPIO 10 / 12 / 11 / 13 / 21` (`3V3`, `GND`) |
-| **DHT11** *(nhiệt độ, độ ẩm)* | `DATA` | `GPIO 4` (`3V3`, `GND`) |
-| **LDR 5528** *(ánh sáng + trở `1kΩ/10kΩ`)* | `node` | `GPIO 1` (`ADC1_CH0`) |
-| **3 Đèn LED đơn sắc** *(+ trở `220Ω`)* | `Đèn 1 / Đèn 2 / Đèn 3` | `GPIO 7 / 6 / 39` (`GND`) |
-| **Active Buzzer** | `+` | `GPIO 18` |
-| **3 Nút nhấn tại chỗ** *(debounce `15ms`)* | `Chính / Đèn 1 / Đèn 2` | `GPIO 5 / 14 / 38` (`INPUT_PULLUP`, `GND`) |
-| **LCD 1602 I2C** | `SDA / SCL` | `GPIO 8 / 9` *(nguồn `5V` ngoài chung `GND`)* |
+| Linh kiện | Số lượng | Chân nối | GPIO / Nguồn ESP32-S3 |
+|---|---:|---|---|
+| **YD-ESP32-S3-N16R8** *(Vi điều khiển)* | `1` | Board trung tâm | Cấp nguồn USB / `3V3`, `GND` |
+| **RC522 RFID** *(thẻ từ khách sạn)* | `1` | `SDA/SCK/MOSI/MISO/RST` | `GPIO 10 / 12 / 11 / 13 / 21` (`3V3`, `GND`) |
+| **DHT11** *(nhiệt độ, độ ẩm)* | `1` | `DATA` | `GPIO 4` (`3V3`, `GND`) |
+| **LDR 5528** *(quang trở + 1 điện trở phân áp)* | `1` | `node` | `GPIO 1` (`ADC1_CH0`) |
+| **Đèn LED đơn sắc** *(+ 3 điện trở `220Ω`)* | `3` | `Đèn 1 / Đèn 2 / Đèn 3` | `GPIO 7 / 6 / 39` (`GND`) |
+| **Active Buzzer** *(còi báo)* | `1` | `+` | `GPIO 18` |
+| **Nút nhấn tại chỗ** *(debounce `15ms`)* | `3` | `Chính / Đèn 1 / Đèn 2` | `GPIO 5 / 14 / 38` (`INPUT_PULLUP`, `GND`) |
+| **LCD 1602 I2C** *(màn hình)* | `1` | `SDA / SCL` | `GPIO 8 / 9` *(nguồn `5V` ngoài chung `GND`)* |
 
 > **Lưu ý:** Board `YD-ESP32-S3-N16R8` tránh các chân `35–37` (Octal PSRAM), `19–20` (USB CDC) và `0/3/45/46` (strapping).
 
