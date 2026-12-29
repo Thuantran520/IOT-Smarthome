@@ -1349,8 +1349,12 @@ void publishTelemetry() {
   doc["rssi"]          = (WiFi.status() == WL_CONNECTED) ? WiFi.RSSI() : 0;
   doc["uptime_s"]      = millis() / 1000;
 
-  char payload[700];
+  char payload[960];
   size_t len = serializeJson(doc, payload, sizeof(payload));
+  if (len >= sizeof(payload)) {
+    Serial.printf("[MQTT] Payload truncated (%u >= %u)\n", (unsigned)len, (unsigned)sizeof(payload));
+    return;
+  }
   if (!mqttClient.publish(TOPIC_TELEMETRY, payload, len)) {
     Serial.printf("[MQTT] Publish FAIL (len=%u, buf=%u)\n", (unsigned)len, (unsigned)mqttClient.getBufferSize());
   }
@@ -1590,7 +1594,7 @@ void setup() {
   lastWiFiAttempt = millis();
 
   mqttClient.setServer(mqttHost.c_str(), MQTT_PORT);
-  mqttClient.setBufferSize(768); // Du cho JSON telemetry + Hotel Keycard RFID + hieu chuan LDR
+  mqttClient.setBufferSize(1024); // Du cho JSON telemetry + Hotel Keycard RFID + hieu chuan LDR + auto_led1/2/3
   mqttClient.setSocketTimeout(1);
   mqttClient.setCallback(handleMqttMsg);
 
