@@ -9,17 +9,29 @@
 // Cam bien
 constexpr int PIN_LDR_ADC     = 1;   // LDR 5528 + 10kOhm divider (ADC1_CH0 - an toan voi Wi-Fi)
 constexpr int PIN_DHT11       = 4;   // DHT11 nhiet do & do am
-constexpr int PIN_PIR_MOTION  = 14;  // PIR HW-416A chuyen dong
 
-// Nut nhan tai cho (INPUT_PULLUP + chong doi debounce)
-constexpr int PIN_BUTTON      = 5;
+// 3 Nut nhan tai cho (INPUT_PULLUP + chong doi debounce 50ms)
+constexpr int PIN_BUTTON      = 5;   // Nut chinh (1x mau, 2x tat coi, 3x IP, 3s Portal, 7s Reset)
+constexpr int PIN_BTN_LIGHT   = 14;  // Cong tac Den phong RGB (can dat the RFID de bat!)
+constexpr int PIN_BTN_RELAY   = 38;  // Cong tac Quat/Tai Relay (can dat the RFID de bat!)
 
 // Co cau chap hanh
+constexpr int PIN_RELAY       = 6;   // 5V Relay kenh tai (quat/den phong) - VCC lay 5V UNO chung GND
+constexpr int PIN_LED_ROOM    = 7;   // LED don sac (+ 220Ohm) bao nguon phong / trang thai the tu
+constexpr bool RELAY_ACTIVE_LOW = true; // Module relay xanh pho bien kich muc LOW (doi false neu kich HIGH)
 constexpr int PIN_RGB_R       = 15;  // RGB LED kenh Do (PWM)
 constexpr int PIN_RGB_G       = 16;  // RGB LED kenh Xanh la (PWM)
 constexpr int PIN_RGB_B       = 17;  // RGB LED kenh Xanh duong (PWM)
 constexpr int PIN_BUZZER      = 18;  // Active Buzzer
 constexpr int PIN_LED_STATUS  = 2;   // LED bao trang thai tren board
+
+// Dau doc the tu RC522 (Hotel Keycard - CHI CAP 3.3V, TUYET DOI KHONG CAP 5V!)
+constexpr int PIN_RFID_SS     = 10;  // SDA (SS)
+constexpr int PIN_RFID_MOSI   = 11;
+constexpr int PIN_RFID_SCK    = 12;
+constexpr int PIN_RFID_MISO   = 13;
+constexpr int PIN_RFID_RST    = 21;
+constexpr unsigned long HOTEL_GRACE_MS = 10000; // Dem nguoc 10s sau khi rut the moi ngat dien
 
 // Man hinh LCD 1602 I2C (tu do dia chi 0x27 / 0x3F)
 constexpr int PIN_I2C_SDA     = 8;

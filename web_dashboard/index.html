@@ -249,6 +249,23 @@
         <span class="tile-icon">&#128276;</span>
         <div><div class="tile-name">Còi báo động</div><div class="tile-state" id="tileBuzSt">Tắt</div></div>
       </button>
+      <button class="tile" id="tileRelay" onclick="toggleRelay()">
+        <span class="tile-icon">&#9889;</span>
+        <div><div class="tile-name">Relay (Quạt/Tải)</div><div class="tile-state" id="tileRelaySt">Đang tắt</div></div>
+      </button>
+      <button class="tile" id="tileHotel" onclick="toggleHotel()">
+        <span class="tile-icon">&#128179;</span>
+        <div><div class="tile-name">Thẻ từ Khách sạn</div><div class="tile-state" id="tileHotelSt">Đang tắt</div></div>
+      </button>
+    </div>
+
+    <div class="sec-title">Quản lý thẻ từ RFID (RC522)</div>
+    <div class="card">
+      <div class="kpi-sub" id="rfidStatus" style="margin:0 0 10px;">RC522: -- • Trạng thái phòng: --</div>
+      <div class="btn-row">
+        <button class="btn primary" onclick="sendCmd({rfid_learn:true}, 'Hãy quẹt thẻ vào RC522...')">Học thẻ mới</button>
+        <button class="btn" onclick="sendCmd({rfid_clear:true}, 'Đã xóa toàn bộ thẻ đã lưu')">Xóa thẻ</button>
+      </div>
     </div>
 
     <div class="sec-title">Màu đèn phòng</div>
@@ -495,6 +512,20 @@ function toggleBuzzer() {
   }
   applyState(curState, true);
 }
+function toggleRelay() {
+  const next = !curState.relay_on;
+  curState.relay_on = next;
+  lockOptimistic(["relay_on"]);
+  sendCmd({ relay_on: next }, next ? "Bật Relay (Quạt/Tải)" : "Tắt Relay (Quạt/Tải)");
+  applyState(curState, true);
+}
+function toggleHotel() {
+  const next = !curState.hotel_mode;
+  curState.hotel_mode = next;
+  lockOptimistic(["hotel_mode"]);
+  sendCmd({ hotel_mode: next }, next ? "Bật chế độ Thẻ từ Khách sạn" : "Tắt chế độ Thẻ từ");
+  applyState(curState, true);
+}
 function setColor(r, g, b, name) {
   sendCmd({ mode: "manual", light_on: true, r, g, b }, `Màu ${name}`);
 }
@@ -592,6 +623,23 @@ function applyState(s, fromOptimistic = false) {
   const tb = document.getElementById("tileBuz");
   tb.className = "tile" + (s.buzzer ? " on-red" : "");
   setText("tileBuzSt", s.buzzer ? "Đang kêu" : "Tắt");
+
+  const tr = document.getElementById("tileRelay");
+  tr.className = "tile" + (s.relay_on ? " on-amber" : "");
+  setText("tileRelaySt", s.relay_on ? "Đang bật" : "Đang tắt");
+
+  const locked = s.hotel_mode && !s.card_present;
+  const th = document.getElementById("tileHotel");
+  th.className = "tile" + (s.hotel_mode ? " on-green" : "");
+  const rLabel = s.room_state === "grace" ? `Đếm ngược ${s.grace_s || 0}s` : (s.room_state === "occupied" ? "ĐÃ MỞ KHÓA" : "ĐANG KHÓA (Chưa đặt thẻ)");
+  setText("tileHotelSt", s.hotel_mode ? `${rLabel}` : "Đang tắt");
+  if (locked) {
+    setText("tileLightSt", "🔒 Cần đặt thẻ RFID");
+    setText("tileRelaySt", "🔒 Cần đặt thẻ RFID");
+  }
+  setText("rfidStatus", s.rfid_ok
+    ? `RC522: Sẵn sàng • ${s.rfid_learn ? "ĐANG CHỜ QUẸT THẺ MỚI..." : rLabel}${s.rfid_uid ? " • UID: " + s.rfid_uid : ""}`
+    : "RC522: Chưa kết nối (SS=10, MOSI=11, SCK=12, MISO=13, RST=21)");
 
   setText("rgbTxt", `RGB(${s.r ?? 255}, ${s.g ?? 220}, ${s.b ?? 180})`);
 

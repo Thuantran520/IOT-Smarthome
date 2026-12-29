@@ -4,6 +4,8 @@
 
 #include <Arduino.h>
 #include <Wire.h>
+#include <SPI.h>
+#include <MFRC522.h>
 #include <WiFi.h>
 #include <WebServer.h>
 #include <DNSServer.h>
@@ -18,8 +20,10 @@
 #include "config.h"
 
 DHT dht(PIN_DHT11, DHT11);
+MFRC522 mfrc522(PIN_RFID_SS, PIN_RFID_RST);
 LiquidCrystal_I2C* lcd = nullptr;
 bool lcdOk = false;
+bool rfidOk = false;
 
 WiFiClient wifiClient;
 PubSubClient mqttClient(wifiClient);
@@ -59,7 +63,25 @@ String pirState    = "warmup";
 
 // Trang thai co cau chap hanh
 bool    lightOn       = false;
+bool    relayOn       = false;  // 5V Relay cap nguon quat/den phong (GPIO 6)
+bool    manualRelay   = false;
 bool    isDarkState   = false; // Trang thai co hysteresis cho LDR
+
+// Smart Hotel Keycard (RC522 + 5V Relay) - mac dinh BAT bao mat khoa bang the tu!
+bool    hotelMode     = true;   // true: Phai dat the RFID moi duoc bam nut / dieu khien den quat
+String  roomState     = "vacant"; // "vacant" | "occupied" | "grace" | "denied"
+String  savedUid1     = "";
+String  savedUid2     = "";
+String  lastCardUid   = "";
+String  rfidEvent     = "";     // "checkin" | "checkout" | "denied" | "learned"
+bool    cardPresent   = false;
+bool    rfidLearnMode = false;
+int     graceLeftS    = 0;
+unsigned long lastCardSeenAt  = 0;
+unsigned long graceStartedAt  = 0;
+unsigned long deniedUntil     = 0;
+unsigned long lastRfidReadAt  = 0;
+unsigned long lastEventSentAt = 0;
 bool    overheatAlarm = false; // Trang thai co hysteresis cho DHT11
 bool    intrusionAlarm = false;
 bool    buzzerOn      = false;
@@ -117,6 +139,171 @@ void loadSchedulePrefs() {
   prefs.end();
 }
 
+void saveRfidPrefs() {
+  prefs.begin("rfid-cfg", false);
+  prefs.putBool("hotel", hotelMode);
+  prefs.putString("uid1", savedUid1);
+  prefs.putString("uid2", savedUid2);
+  prefs.end();
+}
+
+void loadRfidPrefs() {
+  prefs.begin("rfid-cfg", true);
+  hotelMode = prefs.getBool("hotel", true);
+  savedUid1 = prefs.getString("uid1", "");
+  savedUid2 = prefs.getString("uid2", "");
+  prefs.end();
+}
+
+void applyRelay(bool on) {
+  bool level = RELAY_ACTIVE_LOW ? !on : on;
+  digitalWrite(PIN_RELAY, level ? HIGH : LOW);
+  digitalWrite(PIN_LED_ROOM, on ? HIGH : LOW);
+}
+
+void initRfid() {
+  SPI.begin(PIN_RFID_SCK, PIN_RFID_MISO, PIN_RFID_MOSI, PIN_RFID_SS);
+  mfrc522.PCD_Init();
+  delay(20);
+  byte v = mfrc522.PCD_ReadRegister(mfrc522.VersionReg);
+  if (v == 0x00 || v == 0xFF) {
+    rfidOk = false;
+    Serial.println("[RFID] Chua thay RC522 (kiem tra 3V3, GND, SS=10, MOSI=11, SCK=12, MISO=13, RST=21). Tiep tuc khong RFID.");
+  } else {
+    rfidOk = true;
+    Serial.printf("[RFID] Da phat hien MFRC522 (ver=0x%02X) | HotelMode=%d | UID1='%s' | UID2='%s'\n",
+                  v, hotelMode, savedUid1.c_str(), savedUid2.c_str());
+  }
+}
+
+String readUidHex(const MFRC522::Uid& uid) {
+  String s = "";
+  for (byte i = 0; i < uid.size; i++) {
+    if (uid.uidByte[i] < 0x10) s += "0";
+    s += String(uid.uidByte[i], HEX);
+  }
+  s.toUpperCase();
+  return s;
+}
+
+bool isAuthorizedUid(const String& uid) {
+  if (!uid.length()) return false;
+  return (uid == savedUid1) || (uid == savedUid2);
+}
+
+void applyRgb(bool on, uint8_t r, uint8_t g, uint8_t b);
+void setBuzzerPin(bool on);
+void triggerShortBeep(unsigned long durationMs);
+void publishTelemetry();
+
+void updateRfid(unsigned long now) {
+  if (!rfidOk) return;
+  if (now - lastRfidReadAt < 180) return;
+  lastRfidReadAt = now;
+
+  // Kiem tra co the dang dat tren RC522 khong (ke ca the van giu yen)
+  bool found = false;
+  String uid = "";
+  byte atqa[2];
+  byte atqaSize = sizeof(atqa);
+  MFRC522::StatusCode st = mfrc522.PICC_WakeupA(atqa, &atqaSize);
+  if (st == MFRC522::STATUS_OK || st == MFRC522::STATUS_COLLISION) {
+    if (mfrc522.PICC_ReadCardSerial()) {
+      uid = readUidHex(mfrc522.uid);
+      found = uid.length() > 0;
+      mfrc522.PICC_HaltA();
+    }
+  }
+
+  if (found) {
+    lastCardUid = uid;
+    // Che do hoc the moi -> luu vao NVS
+    if (rfidLearnMode) {
+      rfidLearnMode = false;
+      if (savedUid1 == uid || savedUid2 == uid) {
+        Serial.printf("[RFID-LEARN] The %s da duoc luu truoc do!\n", uid.c_str());
+      } else if (!savedUid1.length()) {
+        savedUid1 = uid;
+      } else {
+        savedUid2 = uid;
+      }
+      saveRfidPrefs();
+      rfidEvent = "learned";
+      lastEventSentAt = now;
+      triggerShortBeep(140);
+      Serial.printf("[RFID-LEARN] Da luu the %s vao NVS! (UID1=%s, UID2=%s)\n",
+                    uid.c_str(), savedUid1.c_str(), savedUid2.c_str());
+      if (mqttClient.connected()) publishTelemetry();
+      return;
+    }
+
+    if (isAuthorizedUid(uid)) {
+      lastCardSeenAt = now;
+      bool wasInactive = !cardPresent || roomState == "vacant" || roomState == "grace";
+      cardPresent = true;
+      graceStartedAt = 0;
+      graceLeftS = 0;
+      if (roomState != "occupied") {
+        roomState = "occupied";
+        if (hotelMode && wasInactive) {
+          relayOn = true;
+          lightOn = true;
+          armed = false;
+          rgbR = 255; rgbG = 220; rgbB = 180;
+          colorName = "AM AP";
+          rfidEvent = "checkin";
+          lastEventSentAt = now;
+          triggerShortBeep(100);
+          Serial.printf("[HOTEL] CHECK-IN the %s -> CAP DIEN PHONG (Relay=ON, Light=ON)\n", uid.c_str());
+          if (mqttClient.connected()) publishTelemetry();
+        }
+      }
+    } else if (now >= deniedUntil) {
+      deniedUntil = now + 2500;
+      rfidEvent = "denied";
+      lastEventSentAt = now;
+      for (int i = 0; i < 3; i++) {
+        applyRgb(true, 255, 0, 0); setBuzzerPin(true); delay(55);
+        applyRgb(false, 0, 0, 0); setBuzzerPin(false); if (i < 2) delay(55);
+      }
+      Serial.printf("[HOTEL] TU CHOI THE LA: %s -> KHONG CAP DIEN!\n", uid.c_str());
+      if (mqttClient.connected()) publishTelemetry();
+    }
+  } else {
+    // Khong thay the -> xu ly rut the dem nguoc 10 giay (Grace Period)
+    if (hotelMode && cardPresent && (now - lastCardSeenAt >= 1500)) {
+      if (graceStartedAt == 0) {
+        graceStartedAt = now;
+        roomState = "grace";
+        Serial.println("[HOTEL] Da rut the! Bat dau dem nguoc 10s truoc khi ngat dien...");
+      }
+      unsigned long elapsed = now - graceStartedAt;
+      if (elapsed >= HOTEL_GRACE_MS) {
+        cardPresent = false;
+        graceStartedAt = 0;
+        graceLeftS = 0;
+        roomState = "vacant";
+        relayOn = false;
+        manualRelay = false;
+        lightOn = false;
+        armed = true;
+        rfidEvent = "checkout";
+        lastEventSentAt = now;
+        triggerShortBeep(180);
+        Serial.println("[HOTEL] CHECK-OUT! Het 10s -> NGAT RELAY & TAT DEN TIET KIEM DIEN!");
+        if (mqttClient.connected()) publishTelemetry();
+      } else {
+        graceLeftS = (int)((HOTEL_GRACE_MS - elapsed + 999) / 1000);
+      }
+    }
+  }
+
+  // Tu xoa co su kien sau 4s de Web/Telegram khong lap lai
+  if (rfidEvent.length() && (now - lastEventSentAt >= 4000)) {
+    rfidEvent = "";
+  }
+}
+
 // Bo dem non-blocking (millis)
 unsigned long lastWiFiAttempt  = 0;
 unsigned long lastMqttAttempt  = 0;
@@ -150,7 +337,7 @@ uint8_t ldrHistCount           = 0;
 int     ldrLastSpread          = 0;
 size_t  lcdScrollIdx           = 0;
 
-// Chong doi nut nhan (debounce) & da chuc nang (1 click / 2 click / giu 3s / giu 7s)
+// Chong doi 3 nut nhan (debounce 50ms)
 bool btnLastRaw       = HIGH;
 bool btnStableState   = HIGH;
 unsigned long btnChangedAt = 0;
@@ -159,6 +346,30 @@ unsigned long btnLastClickAt = 0;
 bool btnPortalWarned       = false;
 bool btnResetWarned        = false;
 unsigned long showNetInfoUntil = 0;
+
+bool btnLightLastRaw       = HIGH;
+bool btnLightStable        = HIGH;
+unsigned long btnLightChangedAt = 0;
+bool btnRelayLastRaw       = HIGH;
+bool btnRelayStable        = HIGH;
+unsigned long btnRelayChangedAt = 0;
+unsigned long lockFlashUntil    = 0;
+
+bool isRoomUnlocked() {
+  return !hotelMode || cardPresent;
+}
+
+void denyLockedAction(const char* src) {
+  lockFlashUntil = millis() + 1200;
+  rfidEvent = "locked";
+  lastEventSentAt = millis();
+  for (int i = 0; i < 2; i++) {
+    applyRgb(true, 255, 0, 0); setBuzzerPin(true); delay(50);
+    applyRgb(false, 0, 0, 0); setBuzzerPin(false); if (i < 1) delay(50);
+  }
+  Serial.printf("[LOCK] Tu choi thao tac (%s) vi CHUA DAT THE RFID!\n", src);
+  if (mqttClient.connected()) publishTelemetry();
+}
 
 bool wasWifiConnected = false;
 bool beepState        = false;
@@ -235,6 +446,50 @@ void updateLcd(unsigned long now) {
       lcd->print(l1);
       lcd->setCursor(0, 1);
       lcd->print(l2);
+    }
+    return;
+  }
+
+  // Uu tien hien trang thai dem nguoc rut the khach san (Hotel Keycard)
+  if (hotelMode && roomState == "grace") {
+    if (now - lastLcdUpdateAt >= 250) {
+      lastLcdUpdateAt = now;
+      char l2[17];
+      snprintf(l2, sizeof(l2), "Con %2d giay...  ", graceLeftS);
+      lcd->setCursor(0, 0);
+      lcd->print("RUT THE! TAT SAU");
+      lcd->setCursor(0, 1);
+      lcd->print(l2);
+    }
+    return;
+  }
+  if (hotelMode && rfidLearnMode) {
+    if (now - lastLcdUpdateAt >= 300) {
+      lastLcdUpdateAt = now;
+      lcd->setCursor(0, 0);
+      lcd->print("HOC THE RFID MOI");
+      lcd->setCursor(0, 1);
+      lcd->print("Quet the vao... ");
+    }
+    return;
+  }
+  if (hotelMode && now < lockFlashUntil) {
+    if (now - lastLcdUpdateAt >= 200) {
+      lastLcdUpdateAt = now;
+      lcd->setCursor(0, 0);
+      lcd->print("  DA KHOA NUT!  ");
+      lcd->setCursor(0, 1);
+      lcd->print("Can dat the RFID");
+    }
+    return;
+  }
+  if (hotelMode && roomState == "vacant") {
+    if (now - lastLcdUpdateAt >= 500) {
+      lastLcdUpdateAt = now;
+      lcd->setCursor(0, 0);
+      lcd->print("  PHONG TRONG   ");
+      lcd->setCursor(0, 1);
+      lcd->print("Dat the de bat! ");
     }
     return;
   }
@@ -548,6 +803,21 @@ void handleSerial() {
         saveSchedulePrefs();
         triggerShortBeep(80);
         Serial.printf("[LDR-CAL] Da luu moc SANG (100%%): raw=%u\n", ldrBrightRaw);
+      } else if (serialBuf.equalsIgnoreCase("rfidlearn")) {
+        rfidLearnMode = true;
+        Serial.println("[RFID-LEARN] Hay quet the tu / tag xanh vao dau doc RC522...");
+      } else if (serialBuf.equalsIgnoreCase("rfidclear")) {
+        savedUid1 = ""; savedUid2 = ""; saveRfidPrefs();
+        Serial.println("[RFID] Da xoa toan bo the da luu!");
+      } else if (serialBuf.equalsIgnoreCase("hotel")) {
+        hotelMode = !hotelMode;
+        saveRfidPrefs();
+        Serial.printf("[HOTEL] Che do The tu khach san: %s\n", hotelMode ? "BAT" : "TAT");
+      } else if (serialBuf.equalsIgnoreCase("relay")) {
+        manualRelay = !manualRelay;
+        relayOn = manualRelay;
+        applyRelay(relayOn);
+        Serial.printf("[RELAY] Trang thai Relay (GPIO %d): %s\n", PIN_RELAY, relayOn ? "ON" : "OFF");
       } else if (serialBuf.equalsIgnoreCase("factoryreset")) {
         factoryResetAndRestart();
       } else if (serialBuf.equalsIgnoreCase("calreset")) {
@@ -708,50 +978,11 @@ void updateLdr(unsigned long now) {
 }
 
 void updatePir(unsigned long now) {
-  if (now < PIR_WARMUP_MS) {
-    pirMotion = false;
-    pirStuck = false;
-    pirState = "warmup";
-    return;
-  }
-
-  // Non-blocking: moi 20ms doc 1 mau, luu vao 5-mau vong tron (>= 4/5 HIGH moi tinh)
-  // Khong dung delay(10) de MQTT / nut bam phan hoi tuc thi (< 5ms)!
-  static unsigned long lastPirSampleAt = 0;
-  static uint8_t pirRing = 0;
-  if (now - lastPirSampleAt < 20) return;
-  lastPirSampleAt = now;
-
-  pirRing = ((pirRing << 1) & 0x1F) | (digitalRead(PIN_PIR_MOTION) == HIGH ? 1 : 0);
-  uint8_t highVotes = 0;
-  for (uint8_t i = 0; i < 5; i++) {
-    if (pirRing & (1 << i)) highVotes++;
-  }
-  bool raw = (highVotes >= 4);
-
-  if (raw) {
-    pirLowSince = 0;
-    if (pirHighSince == 0) pirHighSince = now;
-    unsigned long dur = now - pirHighSince;
-    if (dur >= PIR_STUCK_MAX_MS) {
-      pirStuck = true;
-      pirMotion = false;
-      pirState = "stuck";
-    } else if (dur >= PIR_CONFIRM_MS) {
-      pirStuck = false;
-      pirMotion = true;
-      pirState = "motion";
-      lastMotionAt = now;
-    }
-  } else {
-    pirHighSince = 0;
-    pirStuck = false;
-    if (pirLowSince == 0) pirLowSince = now;
-    if (now - pirLowSince >= 2000) { // Tre nha 2.0s chong nhay trang thai
-      pirMotion = false;
-      pirState = "idle";
-    }
-  }
+  // Da loai bo cam bien PIR (GPIO 14 chuyen sang nut cong tac Den phong)
+  (void)now;
+  pirMotion = false;
+  pirStuck = false;
+  pirState = "disabled";
 }
 
 void factoryResetAndRestart() {
@@ -850,6 +1081,10 @@ void updateButton(unsigned long now) {
       }
       lcdScrollIdx = 0;
     } else if (clicks == 1) {
+      if (!isRoomUnlocked()) {
+        denyLockedAction("BTN_MAIN_1X");
+        return;
+      }
       triggerShortBeep(60);
       btnCycleIdx = (btnCycleIdx + 1) % 5;
       lcdScrollIdx = 0;
@@ -883,6 +1118,43 @@ void updateButton(unsigned long now) {
       btnResetWarned = true;
       applyRgb(true, 255, 0, 0); // Bao hieu do: Factory Reset
       factoryResetAndRestart();
+    }
+  }
+
+  // Nut 2: Cong tac Den phong RGB (GPIO 14) - KHONG CO THE -> KHONG LEN!
+  bool rawL = digitalRead(PIN_BTN_LIGHT);
+  if (rawL != btnLightLastRaw) { btnLightLastRaw = rawL; btnLightChangedAt = now; }
+  if ((now - btnLightChangedAt >= BTN_DEBOUNCE_MS) && (rawL != btnLightStable)) {
+    btnLightStable = rawL;
+    if (btnLightStable == LOW) {
+      if (!isRoomUnlocked()) {
+        denyLockedAction("BTN_LIGHT");
+      } else {
+        currentMode = "manual";
+        lightOn = !lightOn;
+        triggerShortBeep(55);
+        Serial.printf("[BTN-LIGHT] Den phong RGB -> %s\n", lightOn ? "BAT" : "TAT");
+        if (mqttClient.connected()) publishTelemetry();
+      }
+    }
+  }
+
+  // Nut 3: Cong tac Quat/Tai Relay (GPIO 38) - KHONG CO THE -> KHONG LEN!
+  bool rawR = digitalRead(PIN_BTN_RELAY);
+  if (rawR != btnRelayLastRaw) { btnRelayLastRaw = rawR; btnRelayChangedAt = now; }
+  if ((now - btnRelayChangedAt >= BTN_DEBOUNCE_MS) && (rawR != btnRelayStable)) {
+    btnRelayStable = rawR;
+    if (btnRelayStable == LOW) {
+      if (!isRoomUnlocked()) {
+        denyLockedAction("BTN_RELAY");
+      } else {
+        manualRelay = !manualRelay;
+        relayOn = manualRelay;
+        applyRelay(relayOn);
+        triggerShortBeep(55);
+        Serial.printf("[BTN-RELAY] Quat/Tai Relay -> %s\n", relayOn ? "BAT" : "TAT");
+        if (mqttClient.connected()) publishTelemetry();
+      }
     }
   }
 }
@@ -933,23 +1205,29 @@ void updateActuators(unsigned long now) {
   updateTimeSchedule();
   intrusionAlarm = armed && pirMotion;
 
-  if (currentMode == "auto") {
-    bool motionHold = (lastMotionAt > 0) && (now - lastMotionAt <= LIGHT_HOLD_MS);
+  if (hotelMode && !cardPresent && roomState == "vacant") {
+    // Phong trong (chua co the) -> ngat toan bo tai (Relay + RGB)
+    relayOn = false;
+    lightOn = false;
+    armed = false;
+    autoReason = "PHONG_TRONG";
+  } else if (currentMode == "auto") {
     if (isNightSched) {
-      // Uu tien 1: Den khung gio toi da cai dat -> tu dong bat den
       lightOn = true;
       autoReason = "LICH_GIO";
-    } else if (isDarkState && (!autoNeedPir || pirMotion || motionHold)) {
-      // Uu tien 2: Troi toi (LDR <= nguong) [+ co nguoi neu autoNeedPir=true]
+    } else if (isDarkState) {
       lightOn = true;
-      autoReason = autoNeedPir ? "LDR+PIR" : "LDR_TOI";
+      autoReason = "LDR_TOI";
     } else {
       lightOn = false;
       autoReason = "OFF";
     }
+    relayOn = manualRelay || overheatAlarm || (hotelMode && cardPresent);
   } else {
     autoReason = "MANUAL";
+    relayOn = manualRelay || overheatAlarm;
   }
+  applyRelay(relayOn);
 
   // Dieu khien RGB LED
   if (overheatAlarm || intrusionAlarm) {
@@ -1005,6 +1283,15 @@ void publishTelemetry() {
   doc["pir_state"]   = pirState;
   doc["pir_stuck"]   = pirStuck;
   doc["light_on"]    = lightOn;
+  doc["relay_on"]    = relayOn;
+  doc["hotel_mode"]  = hotelMode;
+  doc["room_state"]  = roomState;
+  doc["rfid_ok"]     = rfidOk;
+  doc["rfid_learn"]  = rfidLearnMode;
+  doc["card_present"] = cardPresent;
+  doc["grace_s"]     = graceLeftS;
+  doc["rfid_uid"]    = lastCardUid;
+  doc["rfid_event"]  = rfidEvent;
   doc["r"]           = rgbR;
   doc["g"]           = rgbG;
   doc["b"]           = rgbB;
@@ -1027,7 +1314,7 @@ void publishTelemetry() {
   doc["rssi"]          = (WiFi.status() == WL_CONNECTED) ? WiFi.RSSI() : 0;
   doc["uptime_s"]      = millis() / 1000;
 
-  char payload[600];
+  char payload[700];
   size_t len = serializeJson(doc, payload, sizeof(payload));
   if (!mqttClient.publish(TOPIC_TELEMETRY, payload, len)) {
     Serial.printf("[MQTT] Publish FAIL (len=%u, buf=%u)\n", (unsigned)len, (unsigned)mqttClient.getBufferSize());
@@ -1065,8 +1352,45 @@ void handleMqttMsg(char* topic, byte* payload, unsigned int length) {
   }
   if (doc["armed"].is<bool>()) armed = doc["armed"].as<bool>();
   if (doc["light_on"].is<bool>()) {
-    currentMode = "manual";
-    lightOn = doc["light_on"].as<bool>();
+    if (!isRoomUnlocked()) {
+      denyLockedAction("APP_LIGHT");
+    } else {
+      currentMode = "manual";
+      lightOn = doc["light_on"].as<bool>();
+    }
+  }
+  if (doc["relay_on"].is<bool>()) {
+    if (!isRoomUnlocked()) {
+      manualRelay = false;
+      denyLockedAction("APP_RELAY");
+    } else {
+      manualRelay = doc["relay_on"].as<bool>();
+      relayOn = manualRelay;
+    }
+  }
+  if (doc["hotel_mode"].is<bool>()) {
+    hotelMode = doc["hotel_mode"].as<bool>();
+    if (!hotelMode) {
+      roomState = "occupied";
+      graceStartedAt = 0;
+      graceLeftS = 0;
+    } else if (!cardPresent) {
+      roomState = "vacant";
+      relayOn = false;
+      lightOn = false;
+      armed = true;
+    }
+    saveRfidPrefs();
+    triggerShortBeep(80);
+    Serial.printf("[HOTEL] Che do The tu: %s\n", hotelMode ? "BAT" : "TAT");
+  }
+  if (doc["rfid_learn"].is<bool>()) {
+    rfidLearnMode = doc["rfid_learn"].as<bool>();
+    Serial.printf("[RFID] Che do hoc the: %s\n", rfidLearnMode ? "BAT" : "TAT");
+  }
+  if (doc["rfid_clear"].is<bool>() && doc["rfid_clear"].as<bool>()) {
+    savedUid1 = ""; savedUid2 = ""; saveRfidPrefs();
+    Serial.println("[RFID] Da xoa danh sach the da luu!");
   }
   if (doc["r"].is<int>()) rgbR = constrain(doc["r"].as<int>(), 0, 255);
   if (doc["g"].is<int>()) rgbG = constrain(doc["g"].as<int>(), 0, 255);
@@ -1170,10 +1494,14 @@ void setup() {
   delay(800);
 
   pinMode(PIN_LED_STATUS, OUTPUT);
+  pinMode(PIN_RELAY, OUTPUT);
+  pinMode(PIN_LED_ROOM, OUTPUT);
+  applyRelay(false);
   pinMode(PIN_BUZZER, OUTPUT);
   setBuzzerPin(false);
   pinMode(PIN_BUTTON, INPUT_PULLUP);
-  pinMode(PIN_PIR_MOTION, INPUT_PULLDOWN);
+  pinMode(PIN_BTN_LIGHT, INPUT_PULLUP);
+  pinMode(PIN_BTN_RELAY, INPUT_PULLUP);
   pinMode(PIN_LDR_ADC, INPUT);
   analogReadResolution(12);
   analogSetPinAttenuation(PIN_LDR_ADC, ADC_11db);
@@ -1195,6 +1523,8 @@ void setup() {
   dht.begin();
   initLcd();
   loadSchedulePrefs();
+  loadRfidPrefs();
+  initRfid();
 
   prefs.begin("wifi-cfg", true);
   String s = prefs.getString("ssid", "");
@@ -1210,7 +1540,7 @@ void setup() {
   lastWiFiAttempt = millis();
 
   mqttClient.setServer(mqttHost.c_str(), MQTT_PORT);
-  mqttClient.setBufferSize(640); // Du cho JSON telemetry + hieu chuan LDR
+  mqttClient.setBufferSize(768); // Du cho JSON telemetry + Hotel Keycard RFID + hieu chuan LDR
   mqttClient.setCallback(handleMqttMsg);
 
   Serial.printf("[BOOT] Smart Home san sang! MQTT=%s:%d | Lenh: 'wifi', 'scanmqtt', 'mqtt <IP>', 'info', 'beep'\n",
@@ -1244,6 +1574,7 @@ void loop() {
   updateDht(now);
   updateLdr(now);
   updatePir(now);
+  updateRfid(now);
   updateActuators(now);
   updateLcd(now);
 

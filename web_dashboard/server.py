@@ -59,6 +59,15 @@ state = {
     "pir_state": "warmup",
     "pir_stuck": False,
     "light_on": False,
+    "relay_on": False,
+    "hotel_mode": False,
+    "room_state": "vacant",
+    "rfid_ok": False,
+    "rfid_learn": False,
+    "card_present": False,
+    "grace_s": 0,
+    "rfid_uid": "",
+    "rfid_event": "",
     "r": 255,
     "g": 220,
     "b": 180,
@@ -93,6 +102,7 @@ tg_prev_flags = {
     "dht_err": False,
     "pir_stuck": False,
     "offline": False,
+    "rfid_event": "",
 }
 tg_update_offset = 0
 
@@ -256,6 +266,12 @@ def telegram_bot_loop():
                 elif txt == "/disarm":
                     publish_cmd({"armed": False})
                     send_telegram_async("🔓 Đã <b>TẮT chống trộm</b>.", force=True)
+                elif txt == "/relayon":
+                    publish_cmd({"relay_on": True})
+                    send_telegram_async("🔌 Đã gửi lệnh <b>BẬT Relay (quạt/tải)</b>.", force=True)
+                elif txt == "/relayoff":
+                    publish_cmd({"relay_on": False})
+                    send_telegram_async("⛔ Đã gửi lệnh <b>TẮT Relay (quạt/tải)</b>.", force=True)
                 elif txt == "/caldark":
                     publish_cmd({"ldr_cal": "dark"})
                     send_telegram_async(f"🌑 Đã lưu <b>mốc TỐI (0%)</b> tại raw <code>{snap.get('ldr_raw', 0)}</code>.", force=True)
@@ -270,6 +286,7 @@ def telegram_bot_loop():
                         "/lightoff — Tắt đèn RGB\n"
                         "/auto — Chuyển về AUTO\n"
                         "/arm | /disarm — Bật/tắt chống trộm\n"
+                        "/relayon | /relayoff — Bật/tắt Relay (quạt/tải)\n"
                         "/caldark — Lưu mốc TỐI (0%)\n"
                         "/calbright — Lưu mốc SÁNG (100%)",
                         force=True,
@@ -386,7 +403,7 @@ def validate_cmd(cmd: object) -> tuple[dict | None, str]:
             if v not in ("auto", "manual"):
                 return None, "invalid mode"
             clean[k] = v
-        elif k in ("armed", "light_on", "buzzer", "sched_enabled", "auto_need_pir"):
+        elif k in ("armed", "light_on", "relay_on", "hotel_mode", "rfid_learn", "rfid_clear", "buzzer", "sched_enabled", "auto_need_pir"):
             if not isinstance(v, bool):
                 return None, f"{k} must be bool"
             clean[k] = v
@@ -516,6 +533,8 @@ def start_mqtt():
             for k in (
                 "mode", "armed", "temp_c", "hum_pct", "dht_ok", "ldr_raw", "ldr_pct",
                 "is_dark", "pir_motion", "pir_state", "pir_stuck", "light_on",
+                "relay_on", "hotel_mode", "room_state", "rfid_ok", "rfid_learn",
+                "card_present", "grace_s", "rfid_uid", "rfid_event",
                 "r", "g", "b", "buzzer", "alarm_heat", "alarm_pir",
                 "time_str", "night_sched", "auto_reason",
                 "sched_enabled", "on_h", "on_m", "off_h", "off_m",
@@ -567,6 +586,27 @@ def start_mqtt():
             )
         elif tg_prev_flags["pir_stuck"]:
             tg_prev_flags["pir_stuck"] = False
+        # Su kien the tu khach san (RC522 Hotel Keycard)
+        ev = str(snap.get("rfid_event") or "")
+        if ev and ev != tg_prev_flags["rfid_event"]:
+            tg_prev_flags["rfid_event"] = ev
+            uid = snap.get("rfid_uid", "")
+            if ev == "checkin":
+                log_security_event("rfid_checkin", f"UID:{uid}", "Cap dien phong")
+                send_telegram_async(format_status_html(f"🏨 CHECK-IN (Thẻ {uid})", snap, "Đã cấp điện Relay và mở khóa điều khiển phòng."), force=True)
+            elif ev == "checkout":
+                log_security_event("rfid_checkout", f"UID:{uid}", "Het 10s ngat dien")
+                send_telegram_async(format_status_html("🚪 CHECK-OUT (Đã rút thẻ)", snap, "Đã ngắt Relay và tắt đèn tiết kiệm điện."), force=True)
+            elif ev == "denied":
+                log_security_event("rfid_denied", f"UID:{uid}", "Tu choi cap dien")
+                send_telegram_async(format_status_html(f"🚫 THẺ LẠ BỊ TỪ CHỐI ({uid})", snap, "Hệ thống không cấp điện phòng."), force=True)
+            elif ev == "locked":
+                log_security_event("rfid_locked", "BTN/APP", "Chua dat the RFID")
+            elif ev == "learned":
+                log_security_event("rfid_learned", f"UID:{uid}", "Da luu NVS")
+                send_telegram_async(f"💳 Đã lưu thẻ từ mới <code>{uid}</code> vào bộ nhớ NVS.", force=True)
+        elif not ev:
+            tg_prev_flags["rfid_event"] = ""
         broadcast_sse(None)
 
     client.on_connect = on_connect
