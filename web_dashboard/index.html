@@ -362,6 +362,16 @@
       </div>
     </div>
 
+    <div class="sec-title">Bảo mật nâng cao</div>
+    <div class="card">
+      <div class="kpi-sub" id="secStatus" style="margin:0 0 8px;">Rate-limit: -- • MQTT Auth: -- • PIN: --</div>
+      <div>
+        <div class="kpi-label">Mã PIN điều khiển Web (tùy chọn nếu bật WEB_PIN)</div>
+        <input type="password" id="webPin" placeholder="Nhập PIN nếu server yêu cầu" oninput="localStorage.setItem('sh_pin', this.value)" />
+      </div>
+      <div class="logs" id="secLogBox" style="margin-top:10px;max-height:110px;"></div>
+    </div>
+
     <div class="sec-title">Nhật ký MQTT</div>
     <div class="logs" id="logBox"></div>
   </section>
@@ -404,6 +414,7 @@ function switchTab(name) {
   document.getElementById("view-" + name).classList.add("active");
   document.querySelectorAll(".nav-btn").forEach(b => b.classList.toggle("active", b.dataset.tab === name));
   if (name === "chart") loadHistory(true);
+  if (name === "set") loadSecurity();
 }
 
 function addLog(text) {
@@ -414,13 +425,37 @@ function addLog(text) {
   while (box.children.length > 35) box.removeChild(box.lastChild);
 }
 
+function getAuthHeaders() {
+  const h = { "Content-Type": "application/json" };
+  const pin = localStorage.getItem("sh_pin") || "";
+  if (pin) h["X-SmartHome-Pin"] = pin;
+  return h;
+}
+
 function sendCmd(obj, label) {
   fetch("/api/cmd", {
     method: "POST",
-    headers: { "Content-Type": "application/json" },
+    headers: getAuthHeaders(),
     body: JSON.stringify(obj),
+  }).then(async (r) => {
+    if (r.status === 401) { showToast("Sai hoặc thiếu mã PIN!"); loadSecurity(); }
+    else if (r.status === 429) { showToast("Thao tác quá nhanh (chống DoS)!"); loadSecurity(); }
+    else if (!r.ok) showToast("Lệnh không hợp lệ!");
   }).catch(() => showToast("Lỗi gửi lệnh!"));
   if (label) showToast(label);
+}
+
+function loadSecurity() {
+  fetch("/api/security").then(r => r.json()).then(d => {
+    document.getElementById("secStatus").textContent =
+      `Rate-limit: ${d.rate_limit} • MQTT Auth: ${d.mqtt_auth ? "BẬT" : "TẮT"} • PIN: ${d.pin_required ? "BẬT" : "TẮT"}`;
+    const box = document.getElementById("secLogBox");
+    if (!d.events || !d.events.length) {
+      box.textContent = "Chưa ghi nhận sự kiện bảo mật bất thường.";
+      return;
+    }
+    box.innerHTML = d.events.map(e => `<div>[${e.t}] ${e.type} (${e.source}): ${e.detail}</div>`).join("");
+  }).catch(() => {});
 }
 
 function toggleLight() {
@@ -490,14 +525,14 @@ function saveTelegram() {
   const chat = document.getElementById("tgChat").value.trim();
   fetch("/api/telegram", {
     method: "POST",
-    headers: { "Content-Type": "application/json" },
+    headers: getAuthHeaders(),
     body: JSON.stringify({ action: "save", enabled: en, bot_token: tok, chat_id: chat }),
   }).then(() => showToast("Đã lưu Telegram"));
 }
 function testTelegram() {
   fetch("/api/telegram", {
     method: "POST",
-    headers: { "Content-Type": "application/json" },
+    headers: getAuthHeaders(),
     body: JSON.stringify({ action: "test" }),
   }).then(() => showToast("Đang gửi tin test..."));
 }
@@ -655,6 +690,8 @@ fetch("/api/network").then(r => r.json()).then(n => {
   document.getElementById("phoneUrl").textContent = n.phone_url;
 }).catch(() => {});
 
+document.getElementById("webPin").value = localStorage.getItem("sh_pin") || "";
+loadSecurity();
 connectSSE();
 setInterval(() => loadHistory(false), 5000);
 </script>

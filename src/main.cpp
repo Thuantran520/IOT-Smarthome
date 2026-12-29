@@ -35,6 +35,13 @@ unsigned long portalRestartAt = 0;
 String wifiSsid = WIFI_SSID;
 String wifiPass = WIFI_PASS;
 String mqttHost = MQTT_HOST;
+#ifndef PORTAL_AP_PASS
+#define PORTAL_AP_PASS "SmartHome2026"
+#endif
+
+// Chong DoS / flood lenh MQTT (toi da 10 lenh / 1000ms)
+unsigned long mqttCmdWindowAt = 0;
+uint8_t mqttCmdCount          = 0;
 
 // Trang thai he thong
 String currentMode = "auto";  // "auto" | "manual"
@@ -377,6 +384,9 @@ void refreshPortalScan() {
     String ss = WiFi.SSID(i);
     if (!ss.length()) continue;
     String esc = ss;
+    esc.replace("&", "&amp;");
+    esc.replace("<", "&lt;");
+    esc.replace(">", "&gt;");
     esc.replace("'", "");
     esc.replace("\"", "");
     cachedWifiOpts += "<button type='button' class='w' onclick=\"document.getElementById('s').value='" + esc + "'\">";
@@ -456,7 +466,7 @@ void startSetupPortal() {
   IPAddress netMask(255, 255, 255, 0);
   WiFi.mode(WIFI_AP);
   WiFi.softAPConfig(apIP, apIP, netMask); // Co dinh 192.168.4.1
-  WiFi.softAP("SmartHome-Setup");
+  WiFi.softAP("SmartHome-Setup", PORTAL_AP_PASS); // Bao ve bang WPA2-PSK
   delay(100);
   dnsServer.start(53, "*", apIP);
 
@@ -482,12 +492,12 @@ void startSetupPortal() {
   if (lcdOk && lcd) {
     lcd->clear();
     lcd->setCursor(0, 0);
-    lcd->print("WiFi:SmartHome  ");
+    lcd->print("AP:SmartHome-Set");
     lcd->setCursor(0, 1);
-    lcd->print("IP: 192.168.4.1 ");
+    lcd->print(PORTAL_AP_PASS);
   }
-  Serial.printf("[PORTAL] Bat che do cai dat! Ket noi Wi-Fi 'SmartHome-Setup' -> http://%s\n",
-                WiFi.softAPIP().toString().c_str());
+  Serial.printf("[PORTAL] Bat che do cai dat (WPA2)! Wi-Fi='SmartHome-Setup' | Pass='%s' -> http://%s\n",
+                PORTAL_AP_PASS, WiFi.softAPIP().toString().c_str());
 }
 
 void stopSetupPortal() {
@@ -1026,8 +1036,28 @@ void publishTelemetry() {
 
 void handleMqttMsg(char* topic, byte* payload, unsigned int length) {
   if (strcmp(topic, TOPIC_CMD) != 0) return;
+
+  // Bao ve DoS / flood: chan goi qua lon & gioi han <= 10 lenh / giay
+  if (length == 0 || length > 384) {
+    Serial.printf("[SEC] Tu choi goi MQTT kich thuoc bat thuong (%uB)\n", length);
+    return;
+  }
+  unsigned long now = millis();
+  if (now - mqttCmdWindowAt >= 1000) {
+    mqttCmdWindowAt = now;
+    mqttCmdCount = 0;
+  }
+  mqttCmdCount++;
+  if (mqttCmdCount > 10) {
+    Serial.println("[SEC] Rate-limit MQTT: vuot 10 lenh/giay, bo qua lenh!");
+    return;
+  }
+
   JsonDocument doc;
-  if (deserializeJson(doc, payload, length) != DeserializationError::Ok) return;
+  if (deserializeJson(doc, payload, length) != DeserializationError::Ok) {
+    Serial.println("[SEC] Tu choi payload JSON loi dinh dang!");
+    return;
+  }
 
   if (doc["mode"].is<const char*>()) {
     String m = doc["mode"].as<const char*>();

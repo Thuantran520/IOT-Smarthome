@@ -7,6 +7,7 @@ Smart Home Web App Server (HTTP + SSE + SQLite + MQTT)
 - Mở trình duyệt: http://localhost:8080
 """
 
+import hmac
 import json
 import os
 import queue
@@ -31,8 +32,14 @@ MQTT_BROKER = os.environ.get("MQTT_BROKER", "127.0.0.1")
 MQTT_PORT = int(os.environ.get("MQTT_PORT", "1883"))
 MQTT_USER = os.environ.get("MQTT_USER")  # Đặt biến môi trường nếu bật xác thực Mosquitto
 MQTT_PASS = os.environ.get("MQTT_PASS")
+WEB_PIN = os.environ.get("WEB_PIN", "").strip()  # Tùy chọn: đặt PIN bảo vệ POST /api/*
 TOPIC_TELEMETRY = "nhom_iot/smarthome/telemetry"
 TOPIC_CMD = "nhom_iot/smarthome/cmd"
+
+rate_lock = threading.Lock()
+rate_buckets: dict[str, list[float]] = {}
+RATE_LIMIT_MAX = 15
+RATE_LIMIT_WINDOW_S = 5.0
 
 state_lock = threading.Lock()
 db_lock = threading.Lock()
@@ -227,6 +234,7 @@ def telegram_bot_loop():
                 msg = upd.get("message") or {}
                 sender_chat = str(msg.get("chat", {}).get("id", ""))
                 if sender_chat != str(chat_id):
+                    log_security_event("tg_unauthorized", f"chat_id={sender_chat}", "ignored")
                     continue  # Chi chap nhan lenh tu dung chu so huu
                 txt = str(msg.get("text", "")).strip().lower().split()[0] if msg.get("text") else ""
                 with state_lock:
@@ -312,8 +320,109 @@ def init_db():
             )
             """
         )
+        conn.execute(
+            """
+            CREATE TABLE IF NOT EXISTS security_events (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                ts INTEGER NOT NULL,
+                time_label TEXT NOT NULL,
+                event_type TEXT NOT NULL,
+                source TEXT,
+                detail TEXT
+            )
+            """
+        )
         conn.commit()
         conn.close()
+
+
+def log_security_event(event_type: str, source: str, detail: str):
+    with db_lock:
+        try:
+            conn = sqlite3.connect(DB_PATH)
+            conn.execute(
+                "INSERT INTO security_events (ts, time_label, event_type, source, detail) VALUES (?, ?, ?, ?, ?)",
+                (int(time.time()), time.strftime("%H:%M:%S"), event_type[:32], source[:64], detail[:160]),
+            )
+            conn.execute("DELETE FROM security_events WHERE id NOT IN (SELECT id FROM security_events ORDER BY id DESC LIMIT 200)")
+            conn.commit()
+            conn.close()
+        except Exception:
+            pass
+
+
+def fetch_security_events(limit: int = 15) -> list[dict]:
+    with db_lock:
+        try:
+            conn = sqlite3.connect(DB_PATH)
+            rows = conn.execute(
+                "SELECT time_label, event_type, source, detail FROM security_events ORDER BY id DESC LIMIT ?",
+                (limit,),
+            ).fetchall()
+            conn.close()
+            return [{"t": r[0], "type": r[1], "source": r[2], "detail": r[3]} for r in rows]
+        except Exception:
+            return []
+
+
+def check_rate_limit(client_ip: str) -> bool:
+    now = time.time()
+    with rate_lock:
+        hits = [t for t in rate_buckets.get(client_ip, []) if now - t < RATE_LIMIT_WINDOW_S]
+        if len(hits) >= RATE_LIMIT_MAX:
+            rate_buckets[client_ip] = hits
+            return False
+        hits.append(now)
+        rate_buckets[client_ip] = hits
+        return True
+
+
+def validate_cmd(cmd: object) -> tuple[dict | None, str]:
+    if not isinstance(cmd, dict):
+        return None, "payload must be JSON object"
+    clean: dict = {}
+    for k, v in cmd.items():
+        if k == "mode":
+            if v not in ("auto", "manual"):
+                return None, "invalid mode"
+            clean[k] = v
+        elif k in ("armed", "light_on", "buzzer", "sched_enabled", "auto_need_pir"):
+            if not isinstance(v, bool):
+                return None, f"{k} must be bool"
+            clean[k] = v
+        elif k in ("r", "g", "b"):
+            if not isinstance(v, int) or isinstance(v, bool) or not (0 <= v <= 255):
+                return None, f"{k} out of range 0..255"
+            clean[k] = v
+        elif k in ("on_h", "off_h"):
+            if not isinstance(v, int) or isinstance(v, bool) or not (0 <= v <= 23):
+                return None, f"{k} out of range 0..23"
+            clean[k] = v
+        elif k in ("on_m", "off_m"):
+            if not isinstance(v, int) or isinstance(v, bool) or not (0 <= v <= 59):
+                return None, f"{k} out of range 0..59"
+            clean[k] = v
+        elif k == "ldr_dark":
+            if not isinstance(v, int) or isinstance(v, bool) or not (5 <= v <= 90):
+                return None, "ldr_dark out of range 5..90"
+            clean[k] = v
+        elif k == "ldr_bright":
+            if not isinstance(v, int) or isinstance(v, bool) or not (10 <= v <= 98):
+                return None, "ldr_bright out of range 10..98"
+            clean[k] = v
+        elif k == "ldr_cal":
+            if v not in ("dark", "bright", "reset"):
+                return None, "invalid ldr_cal"
+            clean[k] = v
+        elif k == "sim_hour":
+            if not isinstance(v, int) or isinstance(v, bool) or not (-1 <= v <= 23):
+                return None, "sim_hour out of range -1..23"
+            clean[k] = v
+        else:
+            return None, f"disallowed key: {k}"
+    if not clean:
+        return None, "empty command"
+    return clean, ""
 
 
 def save_telemetry_db(snap: dict):
@@ -481,6 +590,31 @@ class Handler(BaseHTTPRequestHandler):
     def log_message(self, *args):
         pass
 
+    def _add_security_headers(self):
+        self.send_header("X-Content-Type-Options", "nosniff")
+        self.send_header("X-Frame-Options", "DENY")
+        self.send_header("Referrer-Policy", "no-referrer")
+        self.send_header(
+            "Content-Security-Policy",
+            "default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' data:;",
+        )
+
+    def _send_json(self, code: int, obj: dict | list):
+        body = json.dumps(obj, ensure_ascii=False).encode("utf-8")
+        self.send_response(code)
+        self.send_header("Content-Type", "application/json; charset=utf-8")
+        self.send_header("Cache-Control", "no-store")
+        self._add_security_headers()
+        self.send_header("Content-Length", str(len(body)))
+        self.end_headers()
+        self.wfile.write(body)
+
+    def _check_pin(self) -> bool:
+        if not WEB_PIN:
+            return True
+        provided = str(self.headers.get("X-SmartHome-Pin", "")).strip()
+        return hmac.compare_digest(provided, WEB_PIN)
+
     def do_GET(self):
         if self.path == "/" or self.path.startswith("/index"):
             body = INDEX_PATH.read_bytes()
@@ -489,6 +623,7 @@ class Handler(BaseHTTPRequestHandler):
             self.send_header("Cache-Control", "no-store, no-cache, must-revalidate, max-age=0")
             self.send_header("Pragma", "no-cache")
             self.send_header("Expires", "0")
+            self._add_security_headers()
             self.send_header("Content-Length", str(len(body)))
             self.end_headers()
             self.wfile.write(body)
@@ -513,12 +648,14 @@ class Handler(BaseHTTPRequestHandler):
             self.end_headers()
             self.wfile.write(body)
         elif self.path.startswith("/api/history"):
-            body = json.dumps(fetch_history(40)).encode("utf-8")
-            self.send_response(200)
-            self.send_header("Content-Type", "application/json")
-            self.send_header("Cache-Control", "no-store")
-            self.end_headers()
-            self.wfile.write(body)
+            self._send_json(200, fetch_history(40))
+        elif self.path.startswith("/api/security"):
+            self._send_json(200, {
+                "pin_required": bool(WEB_PIN),
+                "mqtt_auth": bool(MQTT_USER and MQTT_PASS),
+                "rate_limit": f"{RATE_LIMIT_MAX} req / {int(RATE_LIMIT_WINDOW_S)}s",
+                "events": fetch_security_events(12),
+            })
         elif self.path == "/events":
             self.send_response(200)
             self.send_header("Content-Type", "text/event-stream")
@@ -542,26 +679,43 @@ class Handler(BaseHTTPRequestHandler):
             self.end_headers()
 
     def do_POST(self):
+        client_ip = self.client_address[0] if self.client_address else "unknown"
+        if self.path in ("/api/cmd", "/api/telegram"):
+            if not check_rate_limit(client_ip):
+                log_security_event("rate_limit", client_ip, self.path)
+                self._send_json(429, {"ok": False, "error": "Too many requests"})
+                return
+            if not self._check_pin():
+                log_security_event("auth_fail", client_ip, self.path)
+                self._send_json(401, {"ok": False, "error": "PIN khong dung"})
+                return
         if self.path == "/api/cmd":
             ln = int(self.headers.get("Content-Length", "0"))
+            if ln > 1024:
+                log_security_event("invalid_cmd", client_ip, f"oversize {ln}B")
+                self._send_json(400, {"ok": False, "error": "Payload too large"})
+                return
             raw = self.rfile.read(ln) if ln else b"{}"
             try:
-                cmd = json.loads(raw.decode("utf-8"))
-                # Cap nhat state ngay lap tuc (optimistic) de moi tab Web dong bo tuc thi!
-                with state_lock:
-                    for k in ("mode", "armed", "light_on", "r", "g", "b", "buzzer",
-                              "sched_enabled", "on_h", "on_m", "off_h", "off_m",
-                              "ldr_dark", "ldr_bright", "auto_need_pir"):
-                        if k in cmd:
-                            state[k] = cmd[k]
-                mqtt_client.publish(TOPIC_CMD, json.dumps(cmd))
-                broadcast_sse(f"CMD -> {json.dumps(cmd)}", force=True)
+                raw_cmd = json.loads(raw.decode("utf-8"))
             except Exception:
-                pass
-            self.send_response(200)
-            self.send_header("Content-Type", "application/json")
-            self.end_headers()
-            self.wfile.write(b'{"ok":true}')
+                log_security_event("invalid_cmd", client_ip, "bad json")
+                self._send_json(400, {"ok": False, "error": "Invalid JSON"})
+                return
+            cmd, err = validate_cmd(raw_cmd)
+            if cmd is None:
+                log_security_event("invalid_cmd", client_ip, err)
+                self._send_json(400, {"ok": False, "error": err})
+                return
+            with state_lock:
+                for k in ("mode", "armed", "light_on", "r", "g", "b", "buzzer",
+                          "sched_enabled", "on_h", "on_m", "off_h", "off_m",
+                          "ldr_dark", "ldr_bright", "auto_need_pir"):
+                    if k in cmd:
+                        state[k] = cmd[k]
+            mqtt_client.publish(TOPIC_CMD, json.dumps(cmd))
+            broadcast_sse(f"CMD -> {json.dumps(cmd)}", force=True)
+            self._send_json(200, {"ok": True})
         elif self.path == "/api/telegram":
             ln = int(self.headers.get("Content-Length", "0"))
             raw = self.rfile.read(ln) if ln else b"{}"
