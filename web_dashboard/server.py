@@ -1130,7 +1130,7 @@ class Handler(BaseHTTPRequestHandler):
 
     def do_POST(self):
         client_ip = self.client_address[0] if self.client_address else "unknown"
-        if self.path in ("/api/cmd", "/api/telegram"):
+        if self.path in ("/api/cmd", "/api/telegram", "/api/rfid-cards"):
             if not check_rate_limit(client_ip):
                 log_security_event("rate_limit", client_ip, self.path)
                 self._send_json(429, {"ok": False, "error": "Too many requests"})
@@ -1197,8 +1197,6 @@ class Handler(BaseHTTPRequestHandler):
             self.end_headers()
             self.wfile.write(b'{"ok":true}')
         elif self.path == "/api/rfid-cards":
-            if not self._require_pin(client_ip):
-                return
             ln = int(self.headers.get("Content-Length", "0"))
             raw = self.rfile.read(ln) if ln else b"{}"
             try:
