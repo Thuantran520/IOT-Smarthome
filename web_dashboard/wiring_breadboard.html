@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Sơ Đồ Breadboard Smart Home / HomeKit — ESP32-S3 (076275)</title>
+  <title>Sơ Đồ Breadboard Smart Hotel Keycard — ESP32-S3 (076275)</title>
   <style>
     :root {
       --bg: #0b0f17;
@@ -24,7 +24,7 @@
       padding: 18px;
       line-height: 1.45;
     }
-    .wrap { max-width: 1320px; margin: 0 auto; }
+    .wrap { max-width: 1360px; margin: 0 auto; }
     header {
       display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 12px;
       background: var(--card); border: 1px solid var(--border); border-radius: 14px;
@@ -76,7 +76,7 @@
       background: #070a10; border: 1px solid var(--border); border-radius: 12px;
       overflow-x: auto; padding: 8px;
     }
-    svg { display: block; min-width: 1120px; width: 100%; height: auto; }
+    svg { display: block; min-width: 1180px; width: 100%; height: auto; }
     .wire { fill: none; stroke-linecap: round; stroke-linejoin: round; cursor: pointer; transition: opacity 0.18s, stroke-width 0.18s; }
     .wire.dim { opacity: 0.10; }
     .wire.hi { stroke-width: 4.6 !important; filter: drop-shadow(0 0 6px currentColor); opacity: 1 !important; }
@@ -98,9 +98,9 @@
     .grid-2 { display: grid; grid-template-columns: 1.55fr 1fr; gap: 16px; }
     @media (max-width: 980px) { .grid-2 { grid-template-columns: 1fr; } }
 
-    table { width: 100%; border-collapse: collapse; font-size: 0.83rem; }
+    table { width: 100%; border-collapse: collapse; font-size: 0.82rem; }
     th, td { padding: 7px 9px; border-bottom: 1px solid rgba(255,255,255,0.06); text-align: left; }
-    th { color: var(--muted); font-size: 0.75rem; text-transform: uppercase; letter-spacing: 0.5px; }
+    th { color: var(--muted); font-size: 0.74rem; text-transform: uppercase; letter-spacing: 0.5px; }
     tbody tr { cursor: pointer; transition: background 0.12s; }
     tbody tr:hover { background: rgba(255,255,255,0.04); }
     tbody tr.selected { background: rgba(6, 182, 212, 0.16); }
@@ -114,13 +114,12 @@
     .chk { width: 16px; height: 16px; accent-color: var(--green); cursor: pointer; }
 
     .note-list { padding-left: 18px; color: var(--muted); font-size: 0.83rem; }
-    .note-list li { margin-bottom: 7px; }
+    .note-list li { margin-bottom: 8px; }
     .note-list b { color: var(--text); }
-    .opt-box {
-      margin-top: 14px; background: #0e141f; border: 1px dashed #334155;
-      border-radius: 10px; padding: 12px; font-size: 0.81rem; color: var(--muted);
+    .warn-box {
+      margin-top: 14px; background: rgba(239, 68, 68, 0.10); border: 1px solid rgba(239, 68, 68, 0.45);
+      border-radius: 10px; padding: 12px; font-size: 0.81rem; color: #fecaca;
     }
-    .opt-box b { color: #fde68a; }
     .clear-btn {
       padding: 4px 10px; border-radius: 6px; border: 1px solid var(--border);
       background: #1a2436; color: var(--text); cursor: pointer; font-size: 0.78rem;
@@ -131,40 +130,41 @@
 <div class="wrap">
   <header>
     <div>
-      <h1>Sơ Đồ Breadboard Smart Home / HomeKit — Đạt Rubric 076275</h1>
-      <div class="sub">YD-ESP32-S3-N16R8 (cắm thẳng lên breadboard) &bull; DHT11 &bull; LDR 5528 &bull; PIR HW-416A &bull; RGB LED &bull; Active Buzzer &bull; Button &bull; LCD 1602 I2C</div>
+      <h1>Sơ Đồ Breadboard Smart Hotel Keycard — ESP32-S3 (076275)</h1>
+      <div class="sub">YD-ESP32-S3-N16R8 &bull; RC522 RFID (khóa thẻ từ) &bull; 5V Relay + LED đơn sắc &bull; 3 nút nhấn &bull; DHT11 &bull; LDR 5528 &bull; RGB LED &bull; Buzzer &bull; LCD 1602 I2C</div>
     </div>
     <div class="progress-wrap">
-      <div class="progress-txt" id="progTxt">Đã cắm: 0 / 23 dây</div>
+      <div class="progress-txt" id="progTxt">Đã cắm: 0 / 34 dây</div>
       <div class="progress-bg"><div class="progress-fill" id="progBar"></div></div>
     </div>
   </header>
 
   <div class="ok-bar">
-    <div><b>&#10004; Đủ rubric 5.1:</b> 3 cảm biến khác loại (DHT11, LDR, PIR) &bull; 3 chấp hành (RGB, Buzzer, LCD) &bull; nút tại chỗ (Button debounce).</div>
-    <div><b>&#10004; An toàn chân:</b> Tránh sạch GPIO 35–37 (PSRAM), 19–20 (USB), 0/3/45/46 (strapping). LDR dùng <b>ADC1 (GPIO 1)</b> không xung đột Wi-Fi!</div>
-    <div><b>&#9888; Nguồn:</b> Dùng thanh <b>+3.3V</b> chung (chân 5V trên board N16R8 không xuất áp).</div>
+    <div><b>&#10004; Logic Khách sạn:</b> Chưa đặt thẻ <b>RC522</b> → ngắt Relay, tắt đèn, <b>KHÓA 3 nút bấm &amp; Web/Telegram</b>. Đặt thẻ hợp lệ → cấp điện &amp; mở khóa!</div>
+    <div><b>&#10004; An toàn chân:</b> Tránh sạch GPIO 35–37 (PSRAM), 19–20 (USB), 0/3/45/46 (strapping). LDR dùng <b>ADC1 (GPIO 1)</b>.</div>
+    <div><b>&#9888; Nguồn tách biệt:</b> <b>RC522 / DHT11 / LDR</b> dùng <b>3.3V</b>; <b>LCD 1602 &amp; Relay 5V</b> dùng <b>5V Arduino UNO (chung GND)</b>.</div>
   </div>
 
   <div class="tabs">
     <button class="tab active" data-group="all">Tất cả</button>
-    <button class="tab" data-group="power">1. Nguồn 3.3V/GND</button>
-    <button class="tab" data-group="dht">2. DHT11</button>
-    <button class="tab" data-group="ldr">3. LDR + 10k&Omega;</button>
-    <button class="tab" data-group="pir">4. PIR HW-416A</button>
-    <button class="tab" data-group="rgb">5. RGB LED</button>
-    <button class="tab" data-group="io">6. Buzzer &amp; Button</button>
-    <button class="tab" data-group="lcd">7. LCD 1602 I2C</button>
+    <button class="tab" data-group="power">1. Nguồn 3.3V / 5V / GND</button>
+    <button class="tab" data-group="rfid">2. RC522 RFID</button>
+    <button class="tab" data-group="dht">3. DHT11</button>
+    <button class="tab" data-group="ldr">4. LDR + 1k&Omega;</button>
+    <button class="tab" data-group="relay">5. Relay &amp; LED đơn</button>
+    <button class="tab" data-group="btn">6. 3 Nút nhấn</button>
+    <button class="tab" data-group="rgb">7. RGB &amp; Buzzer</button>
+    <button class="tab" data-group="lcd">8. LCD 1602 I2C</button>
     <button class="btn-reset" id="resetBtn">Xóa đánh dấu</button>
   </div>
 
   <div class="card">
     <div class="card-head">
-      <h2>Sơ Đồ Breadboard MB-102 (Click dây, chân pin hoặc dòng bảng để soi từng sợi)</h2>
-      <span class="hint">ESP32-S3 cắm vắt ngang rãnh giữa &bull; Cổng USB/COM hướng trái &bull; Thanh đỏ = +3.3V, thanh xanh = -GND</span>
+      <h2>Sơ Đồ Đấu Nối Trực Quan (Click dây, chân pin hoặc dòng bảng để soi từng sợi)</h2>
+      <span class="hint">Đã bỏ PIR HW-416A &bull; Tận dụng GPIO 14 làm Công tắc Đèn &bull; Thêm GPIO 38 làm Công tắc Quạt/Relay</span>
     </div>
     <div class="svg-box">
-      <svg id="boardSvg" viewBox="0 0 1240 580" xmlns="http://www.w3.org/2000/svg"></svg>
+      <svg id="boardSvg" viewBox="0 0 1320 600" xmlns="http://www.w3.org/2000/svg"></svg>
     </div>
     <div class="active-banner" id="activeBanner">
       <div id="activeText"></div>
@@ -176,7 +176,7 @@
     <div class="card">
       <div class="card-head">
         <h2>Checklist Cắm Dây Từng Linh Kiện (Tự lưu)</h2>
-        <span class="hint">Tick ô vuông khi đã cắm xong trên board thật</span>
+        <span class="hint">Tick ô vuông khi đã cắm xong trên mạch thật</span>
       </div>
       <div style="overflow-x:auto;">
         <table>
@@ -195,20 +195,22 @@
     </div>
 
     <div class="card">
-      <h2 style="margin-bottom:10px;">Lưu Ý Kỹ Thuật (Dùng luôn cho Chương 3 báo cáo)</h2>
+      <h2 style="margin-bottom:10px;">Lưu Ý Lắp Ráp &amp; Kiểm Thử</h2>
       <ul class="note-list">
-        <li><b>LDR 5528 (quang trở):</b> Mắc cầu phân áp: <span class="badge">3V3 — LDR — [node] — 10k&Omega; — GND</span>. Dây từ <span class="badge">node</span> cắm vào <b>GPIO 1 (ADC1_CH0)</b>. Trời tối giá trị ADC giảm/tăng tùy chiều mắc.</li>
-        <li><b>Button tại chỗ:</b> Dùng <span class="badge">INPUT_PULLUP</span> nội trên <b>GPIO 5</b> (không cần trở ngoài!). Nhấn nút → nối GND (`LOW`) → chuyển <b>AUTO ↔ MANUAL</b> hoặc bật/tắt đèn (có chống dội `debounce 50ms`).</li>
-        <li><b>RGB LED Module:</b> Nếu module rời chưa có điện trở sẵn trên mạch, nối nối tiếp <b>3 điện trở `220&Omega;`</b> từ kit vào 3 chân `R / G / B` trước khi vào GPIO `15 / 16 / 17`.</li>
-        <li><b>LCD 1602 I2C:</b> Chạy `3V3` thường chữ hơi mờ nếu đèn nền 5V yếu — nếu tối quá có thể cấp riêng `VCC` LCD từ <b>nguồn 5V ngoài (chung GND)</b>. Chỉnh biến trở xanh phía sau LCD để rõ chữ.</li>
-        <li><b>PIR HW-416A:</b> Chỉnh 2 biến trở ngược chiều kim đồng hồ (giảm `Time Delay` xuống ~3s) để tránh kẹt `HIGH`.</li>
+        <li><b>3 Nút nhấn 4 chân:</b> Cắm <b>2 góc chéo nhau</b> (1 góc vào GPIO, 1 góc xuống GND). Cả 3 dùng <span class="badge">INPUT_PULLUP</span> nội, không cần điện trở ngoài.</li>
+        <li><b>Nút 1 (GPIO 5):</b> 1x xoay màu/chế độ (cần thẻ), 2x tắt còi, 3x hiện IP lên LCD, giữ 3s mở Portal <span class="badge">SmartHome-Setup</span>, giữ 7s Factory Reset.</li>
+        <li><b>Nút 2 (GPIO 14):</b> Công tắc bật/tắt <b>Đèn phòng RGB</b> (bị khóa khi chưa đặt thẻ RFID).</li>
+        <li><b>Nút 3 (GPIO 38):</b> Công tắc bật/tắt <b>Quạt / Tải 5V Relay</b> (bị khóa khi chưa đặt thẻ RFID).</li>
+        <li><b>LDR 5528:</b> Mắc <span class="badge">3V3 — LDR — [node] — 1k&Omega; — GND</span>. Ba điểm (chân 2 LDR, đầu 1 trở, dây GPIO 1) cắm <b>chung 1 hàng 5 lỗ</b>.</li>
+        <li><b>5V Relay:</b> Mặc định trong code là kích mức thấp (<span class="badge">RELAY_ACTIVE_LOW = true</span>). Cấp <span class="badge">VCC</span> từ <b>5V Arduino UNO</b>, chung <span class="badge">GND</span>.</li>
+        <li><b>Đăng ký thẻ lần đầu:</b> Bấm nút <b>Học thẻ mới</b> trên Web App (hoặc gõ <span class="badge">rfidlearn</span> trên Serial) rồi quẹt thẻ trắng/tag xanh vào RC522.</li>
       </ul>
 
-      <div class="opt-box">
-        <b>Mở rộng khóa cửa thông minh (nếu cần cho nhóm 3–5 SV):</b><br>
-        • <b>RC522 RFID (3.3V, SPI):</b> `SS=GPIO 10`, `MOSI=GPIO 11`, `SCK=GPIO 12`, `MISO=GPIO 13`, `RST=GPIO 7`<br>
-        • <b>SG90 Servo (5V ngoài + chung GND):</b> `Signal=GPIO 6`<br>
-        *(Tất cả đều không đụng bất kỳ chân nào ở sơ đồ chính!)*
+      <div class="warn-box">
+        <b>&#9888; Kiểm tra an toàn bắt buộc trước khi cắm USB:</b><br>
+        1. <b>RC522 CHỈ cắm 3.3V</b> (tuyệt đối KHÔNG cắm 5V).<br>
+        2. <b>Không nối chung 5V của Arduino UNO với 3V3 / 5VIN của ESP32-S3</b> — chỉ nối chung <b>GND</b>.<br>
+        3. Rút cáp USB trong lúc cắm/rút dây trên breadboard.
       </div>
     </div>
   </div>
@@ -217,50 +219,66 @@
 <script>
 const WIRES = [
   // 1. Power Rails
-  { id: "p-3v3", group: "power", from: "ESP32 3V3", to: "Rail +3.3V", color: "#ef4444", note: "Cấp nguồn chung thanh đỏ trên (+3.3V)" },
-  { id: "p-gnd", group: "power", from: "ESP32 GND", to: "Rail -GND",  color: "#64748b", note: "Mass chung thanh xanh trên (-GND)" },
+  { id: "p-3v3", group: "power", from: "ESP32 3V3", to: "Rail +3.3V", color: "#ef4444", note: "Cấp nguồn chung 3.3V (thanh đỏ trên)" },
+  { id: "p-gnd", group: "power", from: "ESP32 GND", to: "Rail -GND",  color: "#64748b", note: "Mass chung (thanh xanh trên)" },
+  { id: "p-uno-gnd", group: "power", from: "UNO GND", to: "Rail -GND", color: "#475569", note: "Bắt buộc nối chung GND giữa 2 board" },
 
-  // 2. DHT11
+  // 2. RC522 RFID (3.3V SPI)
+  { id: "rfid-vcc",  group: "rfid", from: "RC522 3.3V", to: "Rail +3.3V",    color: "#ef4444", note: "CHỈ 3.3V — không cắm 5V!" },
+  { id: "rfid-gnd",  group: "rfid", from: "RC522 GND",  to: "Rail -GND",     color: "#64748b", note: "Mass chung" },
+  { id: "rfid-ss",   group: "rfid", from: "RC522 SDA",  to: "ESP32 GPIO 10", color: "#a855f7", note: "SPI Chip Select (SS)" },
+  { id: "rfid-mosi", group: "rfid", from: "RC522 MOSI", to: "ESP32 GPIO 11", color: "#818cf8", note: "SPI MOSI" },
+  { id: "rfid-sck",  group: "rfid", from: "RC522 SCK",  to: "ESP32 GPIO 12", color: "#38bdf8", note: "SPI Clock" },
+  { id: "rfid-miso", group: "rfid", from: "RC522 MISO", to: "ESP32 GPIO 13", color: "#2dd4bf", note: "SPI MISO" },
+  { id: "rfid-rst",  group: "rfid", from: "RC522 RST",  to: "ESP32 GPIO 21", color: "#f472b6", note: "Reset RC522" },
+
+  // 3. DHT11
   { id: "dht-vcc",  group: "dht", from: "DHT11 VCC",  to: "Rail +3.3V",   color: "#ef4444", note: "Thanh đỏ (+3.3V)" },
-  { id: "dht-data", group: "dht", from: "DHT11 DATA", to: "ESP32 GPIO 4", color: "#38bdf8", note: "Đọc nhiệt độ & độ ẩm (có báo lỗi isnan)" },
-  { id: "dht-gnd",  group: "dht", from: "DHT11 GND",  to: "Rail -GND",    color: "#64748b", note: "Thanh xanh (-GND)" },
+  { id: "dht-data", group: "dht", from: "DHT11 DATA", to: "ESP32 GPIO 4", color: "#38bdf8", note: "Đọc nhiệt độ & độ ẩm (lọc trung vị 5 mẫu)" },
+  { id: "dht-gnd",  group: "dht", from: "DHT11 GND",  to: "Rail -GND",    color: "#64748b", note: "Mass chung" },
 
-  // 3. LDR 5528 + 10k resistor divider
-  { id: "ldr-top", group: "ldr", from: "LDR chân 1", to: "Rail +3.3V",   color: "#ef4444", note: "Đầu trên quang trở" },
-  { id: "ldr-sig", group: "ldr", from: "LDR-10kΩ node", to: "ESP32 GPIO 1", color: "#facc15", note: "ADC1_CH0 (không xung đột Wi-Fi!)" },
-  { id: "ldr-r",   group: "ldr", from: "Trở 10kΩ",   to: "Rail -GND",    color: "#a16207", note: "Kéo xuống GND tạo cầu phân áp" },
+  // 4. LDR 5528 + 1k resistor divider
+  { id: "ldr-top", group: "ldr", from: "LDR chân 1",    to: "Rail +3.3V",   color: "#ef4444", note: "Đầu trên quang trở" },
+  { id: "ldr-sig", group: "ldr", from: "LDR-1kΩ node",  to: "ESP32 GPIO 1", color: "#facc15", note: "ADC1_CH0 (không xung đột Wi-Fi)" },
+  { id: "ldr-r",   group: "ldr", from: "Trở 1kΩ/10kΩ",  to: "Rail -GND",    color: "#a16207", note: "Kéo xuống GND tạo cầu phân áp" },
 
-  // 4. PIR HW-416A
-  { id: "pir-vcc", group: "pir", from: "PIR VCC", to: "Rail +3.3V",    color: "#ef4444", note: "Thanh đỏ (+3.3V)" },
-  { id: "pir-out", group: "pir", from: "PIR OUT", to: "ESP32 GPIO 14", color: "#84cc16", note: "Phát hiện chuyển động người" },
-  { id: "pir-gnd", group: "pir", from: "PIR GND", to: "Rail -GND",     color: "#64748b", note: "Thanh xanh (-GND)" },
+  // 5. 5V Relay + LED don sac
+  { id: "rly-vcc", group: "relay", from: "Relay VCC", to: "UNO 5V",       color: "#f59e0b", note: "Nguồn 5V ngoài (cuộn hút ~75 mA)" },
+  { id: "rly-gnd", group: "relay", from: "Relay GND", to: "Rail -GND",    color: "#64748b", note: "Mass chung" },
+  { id: "rly-in",  group: "relay", from: "Relay IN",  to: "ESP32 GPIO 6", color: "#fb923c", note: "Điều khiển tải/quạt (kích LOW)" },
+  { id: "led-pos", group: "relay", from: "LED đơn (+) 220Ω", to: "ESP32 GPIO 7", color: "#4ade80", note: "Báo phòng đã cấp nguồn / có thẻ" },
+  { id: "led-neg", group: "relay", from: "LED đơn (−)",      to: "Rail -GND",    color: "#64748b", note: "Mass chung" },
 
-  // 5. RGB LED Module
-  { id: "rgb-r",   group: "rgb", from: "RGB R",   to: "ESP32 GPIO 15", color: "#f87171", note: "PWM kênh Đỏ (qua 220Ω nếu LED rời)" },
-  { id: "rgb-g",   group: "rgb", from: "RGB G",   to: "ESP32 GPIO 16", color: "#4ade80", note: "PWM kênh Xanh lá" },
-  { id: "rgb-b",   group: "rgb", from: "RGB B",   to: "ESP32 GPIO 17", color: "#60a5fa", note: "PWM kênh Xanh dương" },
-  { id: "rgb-gnd", group: "rgb", from: "RGB GND", to: "Rail -GND",     color: "#64748b", note: "Common Cathode (-)" },
+  // 6. 3 Physical Buttons
+  { id: "btn1-sig", group: "btn", from: "Nút chính (chân 1)", to: "ESP32 GPIO 5",  color: "#c084fc", note: "1x màu, 2x còi, 3x IP, 3s Portal, 7s Reset" },
+  { id: "btn1-gnd", group: "btn", from: "Nút chính (chân 2)", to: "Rail -GND",     color: "#64748b", note: "Cắm góc chéo" },
+  { id: "btn2-sig", group: "btn", from: "Nút ĐÈN (chân 1)",   to: "ESP32 GPIO 14", color: "#facc15", note: "Công tắc Đèn RGB (khóa khi thiếu thẻ)" },
+  { id: "btn2-gnd", group: "btn", from: "Nút ĐÈN (chân 2)",   to: "Rail -GND",     color: "#64748b", note: "Cắm góc chéo" },
+  { id: "btn3-sig", group: "btn", from: "Nút QUẠT (chân 1)",  to: "ESP32 GPIO 38", color: "#fb7185", note: "Công tắc Relay/Quạt (khóa khi thiếu thẻ)" },
+  { id: "btn3-gnd", group: "btn", from: "Nút QUẠT (chân 2)",  to: "Rail -GND",     color: "#64748b", note: "Cắm góc chéo" },
 
-  // 6. Active Buzzer & Local Button
-  { id: "buz-pos", group: "io", from: "Buzzer (+)", to: "ESP32 GPIO 18", color: "#f97316", note: "Còi báo động / tiếng bíp" },
-  { id: "buz-neg", group: "io", from: "Buzzer (−)", to: "Rail -GND",     color: "#64748b", note: "Thanh xanh (-GND)" },
-  { id: "btn-sig", group: "io", from: "Button chân 1", to: "ESP32 GPIO 5", color: "#c084fc", note: "INPUT_PULLUP (nhấn đổi AUTO↔MANUAL)" },
-  { id: "btn-gnd", group: "io", from: "Button chân 2", to: "Rail -GND",    color: "#64748b", note: "Nối mass khi nhấn" },
+  // 7. RGB LED & Buzzer
+  { id: "rgb-r",   group: "rgb", from: "RGB R",      to: "ESP32 GPIO 15", color: "#f87171", note: "PWM kênh Đỏ" },
+  { id: "rgb-g",   group: "rgb", from: "RGB G",      to: "ESP32 GPIO 16", color: "#4ade80", note: "PWM kênh Xanh lá" },
+  { id: "rgb-b",   group: "rgb", from: "RGB B",      to: "ESP32 GPIO 17", color: "#60a5fa", note: "PWM kênh Xanh dương" },
+  { id: "rgb-gnd", group: "rgb", from: "RGB GND",    to: "Rail -GND",     color: "#64748b", note: "Common Cathode (-)" },
+  { id: "buz-pos", group: "rgb", from: "Buzzer (+)", to: "ESP32 GPIO 18", color: "#f97316", note: "Bíp ngắn / báo động / từ chối thẻ" },
+  { id: "buz-neg", group: "rgb", from: "Buzzer (−)", to: "Rail -GND",     color: "#64748b", note: "Mass chung" },
 
-  // 7. LCD 1602 I2C
-  { id: "lcd-vcc", group: "lcd", from: "LCD VCC", to: "Rail +3.3V",   color: "#ef4444", note: "Hoặc 5V ngoài nếu đèn nền mờ" },
-  { id: "lcd-gnd", group: "lcd", from: "LCD GND", to: "Rail -GND",    color: "#64748b", note: "Thanh xanh (-GND)" },
-  { id: "lcd-sda", group: "lcd", from: "LCD SDA", to: "ESP32 GPIO 8", color: "#06b6d4", note: "I2C Data (địa chỉ thường 0x27)" },
+  // 8. LCD 1602 I2C (5V UNO)
+  { id: "lcd-vcc", group: "lcd", from: "LCD VCC", to: "UNO 5V",       color: "#f59e0b", note: "Nguồn 5V ngoài từ Arduino UNO" },
+  { id: "lcd-gnd", group: "lcd", from: "LCD GND", to: "Rail -GND",    color: "#64748b", note: "Mass chung" },
+  { id: "lcd-sda", group: "lcd", from: "LCD SDA", to: "ESP32 GPIO 8", color: "#06b6d4", note: "I2C Data (tự dò 0x27 / 0x3F)" },
   { id: "lcd-scl", group: "lcd", from: "LCD SCL", to: "ESP32 GPIO 9", color: "#22d3ee", note: "I2C Clock" },
 ];
 
 const GROUP_NAME = {
-  power: "Nguồn", dht: "DHT11", ldr: "LDR", pir: "PIR", rgb: "RGB LED", io: "Buzzer/Btn", lcd: "LCD I2C"
+  power: "Nguồn", rfid: "RC522", dht: "DHT11", ldr: "LDR", relay: "Relay/LED", btn: "3 Nút", rgb: "RGB/Buzzer", lcd: "LCD I2C"
 };
 
 let activeGroup = "all";
 let selectedWire = null;
-const STORAGE_KEY = "esp32s3_smarthome_homekit_v1";
+const STORAGE_KEY = "esp32s3_hotel_keycard_v2";
 let doneSet = new Set(JSON.parse(localStorage.getItem(STORAGE_KEY) || "[]"));
 const saveDone = () => localStorage.setItem(STORAGE_KEY, JSON.stringify([...doneSet]));
 
@@ -272,190 +290,183 @@ function el(tag, attrs = {}, parent = null) {
   return n;
 }
 
+function drawModule(svg, x, y, w, h, fill, stroke, title, sub, pins) {
+  const g = el("g", {}, svg);
+  el("rect", { x, y, width: w, height: h, rx: 10, fill, stroke, "stroke-width": 2 }, g);
+  el("text", { x: x + w / 2, y: y + 19, "text-anchor": "middle", fill: "#f1f5f9", "font-size": 11, "font-weight": "bold" }, g).textContent = title;
+  if (sub) el("text", { x: x + w / 2, y: y + 34, "text-anchor": "middle", fill: "#cbd5e1", "font-size": 8.5 }, g).textContent = sub;
+  pins.forEach(p => {
+    el("text", { x: p.x, y: y + h - 11, "text-anchor": "middle", fill: "#e2e8f0", "font-size": 8, "font-weight": "bold" }, g).textContent = p.l;
+    el("circle", { cx: p.x, cy: y + h, r: 4.5, fill: p.c, class: "pin-dot" }, g).onclick = () => selectWire(p.id);
+  });
+}
+
 function renderSVG() {
   const svg = document.getElementById("boardSvg");
   svg.innerHTML = "";
-  el("rect", { x: 0, y: 0, width: 1240, height: 580, fill: "#070a10" }, svg);
+  el("rect", { x: 0, y: 0, width: 1320, height: 600, fill: "#070a10" }, svg);
 
-  // ---------- TOP ROW MODULES ----------
-  // DHT11
-  const dht = el("g", {}, svg);
-  el("rect", { x: 40, y: 20, width: 130, height: 96, rx: 10, fill: "#0f2d46", stroke: "#38bdf8", "stroke-width": 2 }, dht);
-  el("text", { x: 105, y: 40, "text-anchor": "middle", fill: "#e0f2fe", "font-size": 12, "font-weight": "bold" }, dht).textContent = "DHT11";
-  el("text", { x: 105, y: 56, "text-anchor": "middle", fill: "#7dd3fc", "font-size": 9 }, dht).textContent = "Nhiệt / Ẩm";
-  [{ l: "VCC", x: 68, id: "dht-vcc", c: "#ef4444" }, { l: "DATA", x: 105, id: "dht-data", c: "#38bdf8" }, { l: "GND", x: 142, id: "dht-gnd", c: "#64748b" }].forEach(p => {
-    el("text", { x: p.x, y: 104, "text-anchor": "middle", fill: "#e2e8f0", "font-size": 9, "font-weight": "bold" }, dht).textContent = p.l;
-    el("circle", { cx: p.x, cy: 116, r: 4.8, fill: p.c, class: "pin-dot" }, dht).onclick = () => selectWire(p.id);
-  });
+  // Top modules
+  drawModule(svg, 24, 20, 120, 88, "#0f2d46", "#38bdf8", "DHT11", "Nhiệt / Ẩm", [
+    { l: "VCC", x: 48, id: "dht-vcc", c: "#ef4444" },
+    { l: "DAT", x: 84, id: "dht-data", c: "#38bdf8" },
+    { l: "GND", x: 120, id: "dht-gnd", c: "#64748b" },
+  ]);
+  drawModule(svg, 158, 20, 130, 88, "#2e240e", "#facc15", "LDR 5528", "+ Trở 1kΩ", [
+    { l: "3V3", x: 186, id: "ldr-top", c: "#ef4444" },
+    { l: "NOD", x: 223, id: "ldr-sig", c: "#facc15" },
+    { l: "1k→G", x: 260, id: "ldr-r", c: "#a16207" },
+  ]);
+  drawModule(svg, 302, 20, 224, 88, "#26163a", "#a855f7", "RC522 RFID (3.3V!)", "Ổ thẻ từ khách sạn (SPI)", [
+    { l: "3V3", x: 320, id: "rfid-vcc", c: "#ef4444" },
+    { l: "GND", x: 351, id: "rfid-gnd", c: "#64748b" },
+    { l: "SS",  x: 382, id: "rfid-ss", c: "#a855f7" },
+    { l: "MOS", x: 413, id: "rfid-mosi", c: "#818cf8" },
+    { l: "SCK", x: 444, id: "rfid-sck", c: "#38bdf8" },
+    { l: "MIS", x: 475, id: "rfid-miso", c: "#2dd4bf" },
+    { l: "RST", x: 506, id: "rfid-rst", c: "#f472b6" },
+  ]);
+  drawModule(svg, 540, 20, 146, 88, "#331e10", "#fb923c", "5V Relay + LED", "Tải/Quạt (5V UNO)", [
+    { l: "VCC", x: 560, id: "rly-vcc", c: "#f59e0b" },
+    { l: "GND", x: 588, id: "rly-gnd", c: "#64748b" },
+    { l: "IN",  x: 616, id: "rly-in", c: "#fb923c" },
+    { l: "LED", x: 644, id: "led-pos", c: "#4ade80" },
+    { l: "L−",  x: 668, id: "led-neg", c: "#64748b" },
+  ]);
+  drawModule(svg, 700, 20, 198, 88, "#261b33", "#c084fc", "3 Nút Nhấn (GND)", "Chính | Đèn | Quạt", [
+    { l: "B1",  x: 722, id: "btn1-sig", c: "#c084fc" },
+    { l: "G1",  x: 750, id: "btn1-gnd", c: "#64748b" },
+    { l: "B2",  x: 786, id: "btn2-sig", c: "#facc15" },
+    { l: "G2",  x: 814, id: "btn2-gnd", c: "#64748b" },
+    { l: "B3",  x: 850, id: "btn3-sig", c: "#fb7185" },
+    { l: "G3",  x: 878, id: "btn3-gnd", c: "#64748b" },
+  ]);
+  drawModule(svg, 912, 20, 196, 88, "#231a2f", "#60a5fa", "RGB LED + Buzzer", "Màu phòng & Còi báo", [
+    { l: "R",   x: 932, id: "rgb-r", c: "#f87171" },
+    { l: "G",   x: 960, id: "rgb-g", c: "#4ade80" },
+    { l: "B",   x: 988, id: "rgb-b", c: "#60a5fa" },
+    { l: "GND", x: 1018, id: "rgb-gnd", c: "#64748b" },
+    { l: "BZ+", x: 1054, id: "buz-pos", c: "#f97316" },
+    { l: "BZ−", x: 1084, id: "buz-neg", c: "#64748b" },
+  ]);
+  drawModule(svg, 1122, 20, 174, 88, "#0e2b33", "#06b6d4", "LCD 1602 I2C", "5V UNO (0x27/0x3F)", [
+    { l: "5V",  x: 1148, id: "lcd-vcc", c: "#f59e0b" },
+    { l: "GND", x: 1186, id: "lcd-gnd", c: "#64748b" },
+    { l: "SDA", x: 1226, id: "lcd-sda", c: "#06b6d4" },
+    { l: "SCL", x: 1266, id: "lcd-scl", c: "#22d3ee" },
+  ]);
 
-  // LDR 5528 + 10k
-  const ldr = el("g", {}, svg);
-  el("rect", { x: 192, y: 20, width: 140, height: 96, rx: 10, fill: "#2e240e", stroke: "#facc15", "stroke-width": 2 }, ldr);
-  el("text", { x: 262, y: 40, "text-anchor": "middle", fill: "#fef08a", "font-size": 12, "font-weight": "bold" }, ldr).textContent = "LDR 5528";
-  el("text", { x: 262, y: 56, "text-anchor": "middle", fill: "#fde047", "font-size": 9 }, ldr).textContent = "+ Trở 10kΩ kéo GND";
-  [{ l: "3V3", x: 222, id: "ldr-top", c: "#ef4444" }, { l: "NODE", x: 262, id: "ldr-sig", c: "#facc15" }, { l: "10k→G", x: 302, id: "ldr-r", c: "#a16207" }].forEach(p => {
-    el("text", { x: p.x, y: 104, "text-anchor": "middle", fill: "#e2e8f0", "font-size": 8.5, "font-weight": "bold" }, ldr).textContent = p.l;
-    el("circle", { cx: p.x, cy: 116, r: 4.8, fill: p.c, class: "pin-dot" }, ldr).onclick = () => selectWire(p.id);
-  });
-
-  // PIR HW-416A
-  const pir = el("g", {}, svg);
-  el("rect", { x: 354, y: 20, width: 140, height: 96, rx: 10, fill: "#172c1e", stroke: "#84cc16", "stroke-width": 2 }, pir);
-  el("text", { x: 424, y: 40, "text-anchor": "middle", fill: "#d9f99d", "font-size": 11.5, "font-weight": "bold" }, pir).textContent = "PIR HW-416A";
-  el("circle", { cx: 424, cy: 68, r: 14, fill: "#f1f5f9", stroke: "#cbd5e1", "stroke-width": 1.5 }, pir);
-  [{ l: "VCC", x: 386, id: "pir-vcc", c: "#ef4444" }, { l: "OUT", x: 424, id: "pir-out", c: "#84cc16" }, { l: "GND", x: 462, id: "pir-gnd", c: "#64748b" }].forEach(p => {
-    el("text", { x: p.x, y: 104, "text-anchor": "middle", fill: "#e2e8f0", "font-size": 9, "font-weight": "bold" }, pir).textContent = p.l;
-    el("circle", { cx: p.x, cy: 116, r: 4.8, fill: p.c, class: "pin-dot" }, pir).onclick = () => selectWire(p.id);
-  });
-
-  // RGB LED Module
-  const rgb = el("g", {}, svg);
-  el("rect", { x: 516, y: 20, width: 168, height: 96, rx: 10, fill: "#231a2f", stroke: "#a855f7", "stroke-width": 2 }, rgb);
-  el("text", { x: 600, y: 40, "text-anchor": "middle", fill: "#e9d5ff", "font-size": 12, "font-weight": "bold" }, rgb).textContent = "RGB LED Module";
-  el("text", { x: 600, y: 56, "text-anchor": "middle", fill: "#cbd5e1", "font-size": 9 }, rgb).textContent = "Đèn phòng đổi màu (PWM)";
-  [{ l: "R", x: 545, id: "rgb-r", c: "#f87171" }, { l: "G", x: 582, id: "rgb-g", c: "#4ade80" }, { l: "B", x: 619, id: "rgb-b", c: "#60a5fa" }, { l: "GND", x: 656, id: "rgb-gnd", c: "#64748b" }].forEach(p => {
-    el("text", { x: p.x, y: 104, "text-anchor": "middle", fill: "#e2e8f0", "font-size": 9, "font-weight": "bold" }, rgb).textContent = p.l;
-    el("circle", { cx: p.x, cy: 116, r: 4.8, fill: p.c, class: "pin-dot" }, rgb).onclick = () => selectWire(p.id);
-  });
-
-  // Active Buzzer
-  const buz = el("g", {}, svg);
-  el("rect", { x: 706, y: 20, width: 112, height: 96, rx: 10, fill: "#2f1e14", stroke: "#f97316", "stroke-width": 2 }, buz);
-  el("text", { x: 762, y: 40, "text-anchor": "middle", fill: "#fed7aa", "font-size": 11.5, "font-weight": "bold" }, buz).textContent = "Buzzer";
-  el("circle", { cx: 762, cy: 68, r: 15, fill: "#0f172a", stroke: "#94a3b8", "stroke-width": 1.5 }, buz);
-  [{ l: "+", x: 738, id: "buz-pos", c: "#f97316" }, { l: "−", x: 786, id: "buz-neg", c: "#64748b" }].forEach(p => {
-    el("text", { x: p.x, y: 104, "text-anchor": "middle", fill: "#e2e8f0", "font-size": 10, "font-weight": "bold" }, buz).textContent = p.l;
-    el("circle", { cx: p.x, cy: 116, r: 4.8, fill: p.c, class: "pin-dot" }, buz).onclick = () => selectWire(p.id);
-  });
-
-  // Button (Local Control)
-  const btn = el("g", {}, svg);
-  el("rect", { x: 840, y: 20, width: 120, height: 96, rx: 10, fill: "#261b33", stroke: "#c084fc", "stroke-width": 2 }, btn);
-  el("text", { x: 900, y: 40, "text-anchor": "middle", fill: "#f3e8ff", "font-size": 11.5, "font-weight": "bold" }, btn).textContent = "Button";
-  el("text", { x: 900, y: 56, "text-anchor": "middle", fill: "#d8b4fe", "font-size": 8.5 }, btn).textContent = "AUTO ↔ MANUAL";
-  [{ l: "SIG", x: 874, id: "btn-sig", c: "#c084fc" }, { l: "GND", x: 926, id: "btn-gnd", c: "#64748b" }].forEach(p => {
-    el("text", { x: p.x, y: 104, "text-anchor": "middle", fill: "#e2e8f0", "font-size": 9, "font-weight": "bold" }, btn).textContent = p.l;
-    el("circle", { cx: p.x, cy: 116, r: 4.8, fill: p.c, class: "pin-dot" }, btn).onclick = () => selectWire(p.id);
-  });
-
-  // LCD 1602 I2C
-  const lcd = el("g", {}, svg);
-  el("rect", { x: 982, y: 20, width: 215, height: 96, rx: 10, fill: "#0e2b33", stroke: "#06b6d4", "stroke-width": 2 }, lcd);
-  el("rect", { x: 1002, y: 36, width: 175, height: 34, rx: 4, fill: "#134e4a", stroke: "#2dd4bf", "stroke-width": 1.2 }, lcd);
-  el("text", { x: 1089, y: 51, "text-anchor": "middle", fill: "#ccfbf1", "font-size": 9, "font-family": "Consolas, monospace" }, lcd).textContent = "T:28.5C  H:65%  AUTO";
-  el("text", { x: 1089, y: 63, "text-anchor": "middle", fill: "#99f6e4", "font-size": 8.5, "font-family": "Consolas, monospace" }, lcd).textContent = "LED:ON   PIR:IDLE";
-  [{ l: "VCC", x: 1020, id: "lcd-vcc", c: "#ef4444" }, { l: "GND", x: 1066, id: "lcd-gnd", c: "#64748b" }, { l: "SDA", x: 1112, id: "lcd-sda", c: "#06b6d4" }, { l: "SCL", x: 1158, id: "lcd-scl", c: "#22d3ee" }].forEach(p => {
-    el("text", { x: p.x, y: 104, "text-anchor": "middle", fill: "#e2e8f0", "font-size": 9, "font-weight": "bold" }, lcd).textContent = p.l;
-    el("circle", { cx: p.x, cy: 116, r: 4.8, fill: p.c, class: "pin-dot" }, lcd).onclick = () => selectWire(p.id);
-  });
-
-  // ---------- BREADBOARD MB-102 ----------
-  const bbX = 40, bbY = 192, bbW = 1158, bbH = 338;
+  // Breadboard base
+  const bbX = 24, bbY = 198, bbW = 1272, bbH = 340;
   el("rect", { x: bbX, y: bbY, width: bbW, height: bbH, rx: 14, fill: "#e2e8f0", stroke: "#94a3b8", "stroke-width": 2.2 }, svg);
   const railPosTopY = bbY + 20, railGndTopY = bbY + 40;
-  const railPosBotY = bbY + bbH - 40, railGndBotY = bbY + bbH - 20;
+  const railUno5vY  = bbY + bbH - 40, railGndBotY = bbY + bbH - 20;
   el("line", { x1: bbX + 28, y1: railPosTopY, x2: bbX + bbW - 22, y2: railPosTopY, stroke: "#ef4444", "stroke-width": 2.8 }, svg);
   el("line", { x1: bbX + 28, y1: railGndTopY, x2: bbX + bbW - 22, y2: railGndTopY, stroke: "#2563eb", "stroke-width": 2.8 }, svg);
-  el("line", { x1: bbX + 28, y1: railPosBotY, x2: bbX + bbW - 22, y2: railPosBotY, stroke: "#ef4444", "stroke-width": 2.2 }, svg);
-  el("line", { x1: bbX + 28, y1: railGndBotY, x2: bbX + bbW - 22, y2: railGndBotY, stroke: "#2563eb", "stroke-width": 2.2 }, svg);
-  el("text", { x: bbX + 13, y: railPosTopY + 4, fill: "#dc2626", "font-size": 11, "font-weight": "bold" }, svg).textContent = "+";
-  el("text", { x: bbX + 14, y: railGndTopY + 4, fill: "#1d4ed8", "font-size": 12, "font-weight": "bold" }, svg).textContent = "−";
-  el("text", { x: bbX + 13, y: railPosBotY + 4, fill: "#dc2626", "font-size": 11, "font-weight": "bold" }, svg).textContent = "+";
-  el("text", { x: bbX + 14, y: railGndBotY + 4, fill: "#1d4ed8", "font-size": 12, "font-weight": "bold" }, svg).textContent = "−";
-  el("rect", { x: bbX + 28, y: bbY + 161, width: bbW - 50, height: 16, rx: 3, fill: "#cbd5e1", stroke: "#94a3b8" }, svg);
+  el("line", { x1: bbX + 28, y1: railUno5vY,  x2: bbX + bbW - 22, y2: railUno5vY,  stroke: "#f59e0b", "stroke-width": 2.8 }, svg);
+  el("line", { x1: bbX + 28, y1: railGndBotY, x2: bbX + bbW - 22, y2: railGndBotY, stroke: "#2563eb", "stroke-width": 2.4 }, svg);
+  el("text", { x: bbX + 10, y: railPosTopY + 4, fill: "#dc2626", "font-size": 8.5, "font-weight": "bold" }, svg).textContent = "3V3";
+  el("text", { x: bbX + 10, y: railGndTopY + 4, fill: "#1d4ed8", "font-size": 8.5, "font-weight": "bold" }, svg).textContent = "GND";
+  el("text", { x: bbX + 8,  y: railUno5vY + 4,  fill: "#b45309", "font-size": 8.5, "font-weight": "bold" }, svg).textContent = "5V*";
+  el("text", { x: bbX + 10, y: railGndBotY + 4, fill: "#1d4ed8", "font-size": 8.5, "font-weight": "bold" }, svg).textContent = "GND";
+  el("rect", { x: bbX + 28, y: bbY + 162, width: bbW - 50, height: 16, rx: 3, fill: "#cbd5e1", stroke: "#94a3b8" }, svg);
 
-  const cols = 30;
-  const colSpacing = (bbW - 86) / (cols - 1);
-  const colX = (c) => bbX + 46 + (c - 1) * colSpacing;
-  const rowTopY = (ri) => bbY + 74 + ri * 17;
-  const rowBotY = (ri) => bbY + 194 + ri * 17;
-  ["a","b","c","d","e"].forEach((r, ri) => el("text", { x: bbX + 15, y: rowTopY(ri) + 3, fill: "#475569", "font-size": 9.5, "font-weight": "bold" }, svg).textContent = r);
-  ["f","g","h","i","j"].forEach((r, ri) => el("text", { x: bbX + 15, y: rowBotY(ri) + 3, fill: "#475569", "font-size": 9.5, "font-weight": "bold" }, svg).textContent = r);
-  for (let c = 1; c <= cols; c++) {
-    const x = colX(c);
-    if (c === 1 || c % 2 === 0 || c === 30) {
-      el("text", { x, y: bbY + 60, "text-anchor": "middle", fill: "#334155", "font-size": 8.5, "font-weight": "bold" }, svg).textContent = c;
-      el("text", { x, y: bbY + 285, "text-anchor": "middle", fill: "#334155", "font-size": 8.5, "font-weight": "bold" }, svg).textContent = c;
-    }
-    [railPosTopY, railGndTopY, railPosBotY, railGndBotY].forEach(ry => { if (c % 2 === 1) el("circle", { cx: x, cy: ry, r: 2.3, fill: "#1e293b" }, svg); });
-    for (let ri = 0; ri < 5; ri++) el("circle", { cx: x, cy: rowTopY(ri), r: 2.7, fill: "#1e293b" }, svg);
-    for (let ri = 0; ri < 5; ri++) el("circle", { cx: x, cy: rowBotY(ri), r: 2.7, fill: "#1e293b" }, svg);
-  }
-
-  // ---------- ESP32-S3 PLUGGED DIRECTLY ON BREADBOARD ----------
-  const espLeft = colX(5) - 20, espRight = colX(25) + 20;
-  const espTop = rowTopY(1) - 10, espBot = rowBotY(3) + 10;
+  // ESP32-S3 block
+  const espX = 180, espW = 940, espTop = bbY + 82, espBot = bbY + 258;
   const espG = el("g", {}, svg);
-  el("rect", { x: espLeft, y: espTop, width: espRight - espLeft, height: espBot - espTop, rx: 10, fill: "#131c2b", stroke: "#06b6d4", "stroke-width": 2.4 }, espG);
-  el("rect", { x: espLeft - 8, y: espTop + 34, width: 16, height: 22, rx: 3, fill: "#94a3b8", stroke: "#475569" }, espG);
-  el("rect", { x: espLeft - 8, y: espTop + 92, width: 16, height: 22, rx: 3, fill: "#94a3b8", stroke: "#475569" }, espG);
-  el("rect", { x: espRight - 140, y: espTop + 28, width: 112, height: 92, rx: 5, fill: "#1e293b", stroke: "#64748b", "stroke-width": 1.6 }, espG);
-  el("text", { x: espRight - 84, y: espTop + 70, "text-anchor": "middle", fill: "#e2e8f0", "font-size": 12, "font-weight": "bold" }, espG).textContent = "ESP32-S3";
-  el("text", { x: espRight - 84, y: espTop + 87, "text-anchor": "middle", fill: "#38bdf8", "font-size": 9.5 }, espG).textContent = "N16R8";
-  el("text", { x: (espLeft + espRight - 120) / 2, y: (espTop + espBot) / 2 + 4, "text-anchor": "middle", fill: "#cbd5e1", "font-size": 11, "font-weight": "bold" }, espG).textContent = "YD-ESP32-S3-N16R8 (Smart Home Hub)";
+  el("rect", { x: espX, y: espTop, width: espW, height: espBot - espTop, rx: 10, fill: "#131c2b", stroke: "#06b6d4", "stroke-width": 2.4 }, espG);
+  el("rect", { x: espX - 10, y: espTop + 42, width: 20, height: 26, rx: 3, fill: "#94a3b8", stroke: "#475569" }, espG);
+  el("rect", { x: espX - 10, y: espTop + 106, width: 20, height: 26, rx: 3, fill: "#94a3b8", stroke: "#475569" }, espG);
+  el("text", { x: espX + espW / 2, y: (espTop + espBot) / 2 - 4, "text-anchor": "middle", fill: "#e2e8f0", "font-size": 14, "font-weight": "bold" }, espG).textContent = "YD-ESP32-S3-N16R8";
+  el("text", { x: espX + espW / 2, y: (espTop + espBot) / 2 + 15, "text-anchor": "middle", fill: "#38bdf8", "font-size": 10 }, espG).textContent = "Smart Hotel Keycard Controller (5V* = nguon Arduino UNO chung GND)";
 
-  const espTopPins = [
-    { col: 6,  lbl: "3V3",  id: "p-3v3",    c: "#ef4444" },
-    { col: 8,  lbl: "GND",  id: "p-gnd",    c: "#64748b" },
-    { col: 10, lbl: "GP1",  id: "ldr-sig",  c: "#facc15" },
-    { col: 12, lbl: "GP4",  id: "dht-data", c: "#38bdf8" },
-    { col: 15, lbl: "GP8",  id: "lcd-sda",  c: "#06b6d4" },
-    { col: 17, lbl: "GP9",  id: "lcd-scl",  c: "#22d3ee" },
+  const topPins = [
+    { x: 230, lbl: "3V3",  id: "p-3v3",    c: "#ef4444" },
+    { x: 290, lbl: "GND",  id: "p-gnd",    c: "#64748b" },
+    { x: 350, lbl: "GP1",  id: "ldr-sig",  c: "#facc15" },
+    { x: 410, lbl: "GP4",  id: "dht-data", c: "#38bdf8" },
+    { x: 470, lbl: "GP6",  id: "rly-in",   c: "#fb923c" },
+    { x: 530, lbl: "GP7",  id: "led-pos",  c: "#4ade80" },
+    { x: 600, lbl: "GP8",  id: "lcd-sda",  c: "#06b6d4" },
+    { x: 660, lbl: "GP9",  id: "lcd-scl",  c: "#22d3ee" },
+    { x: 740, lbl: "GP10", id: "rfid-ss",  c: "#a855f7" },
+    { x: 810, lbl: "GP11", id: "rfid-mosi",c: "#818cf8" },
+    { x: 880, lbl: "GP12", id: "rfid-sck", c: "#38bdf8" },
+    { x: 950, lbl: "GP13", id: "rfid-miso",c: "#2dd4bf" },
+    { x: 1020,lbl: "GP21", id: "rfid-rst", c: "#f472b6" },
   ];
-  const espBotPins = [
-    { col: 8,  lbl: "GP5",  id: "btn-sig", c: "#c084fc" },
-    { col: 11, lbl: "GP14", id: "pir-out", c: "#84cc16" },
-    { col: 14, lbl: "GP15", id: "rgb-r",   c: "#f87171" },
-    { col: 16, lbl: "GP16", id: "rgb-g",   c: "#4ade80" },
-    { col: 18, lbl: "GP17", id: "rgb-b",   c: "#60a5fa" },
-    { col: 21, lbl: "GP18", id: "buz-pos", c: "#f97316" },
+  const botPins = [
+    { x: 270, lbl: "GP5",  id: "btn1-sig", c: "#c084fc" },
+    { x: 360, lbl: "GP14", id: "btn2-sig", c: "#facc15" },
+    { x: 450, lbl: "GP38", id: "btn3-sig", c: "#fb7185" },
+    { x: 590, lbl: "GP15", id: "rgb-r",    c: "#f87171" },
+    { x: 680, lbl: "GP16", id: "rgb-g",    c: "#4ade80" },
+    { x: 770, lbl: "GP17", id: "rgb-b",    c: "#60a5fa" },
+    { x: 870, lbl: "GP18", id: "buz-pos",  c: "#f97316" },
   ];
+
   const pinPos = {};
-  espTopPins.forEach(p => {
-    const x = colX(p.col), y = rowTopY(0);
-    pinPos[p.id] = { x, y };
-    el("circle", { cx: x, cy: espTop + 6, r: 4.5, fill: p.c, stroke: "#0f172a", "stroke-width": 1, class: "pin-dot" }, espG).onclick = () => selectWire(p.id);
-    el("text", { x, y: espTop + 21, "text-anchor": "middle", fill: "#f8fafc", "font-size": 8.5, "font-family": "Consolas, monospace", "font-weight": "bold" }, espG).textContent = p.lbl;
+  topPins.forEach(p => {
+    pinPos[p.id] = { x: p.x, y: espTop };
+    el("circle", { cx: p.x, cy: espTop + 6, r: 4.5, fill: p.c, class: "pin-dot" }, espG).onclick = () => selectWire(p.id);
+    el("text", { x: p.x, y: espTop + 21, "text-anchor": "middle", fill: "#f8fafc", "font-size": 8.5, "font-family": "Consolas, monospace", "font-weight": "bold" }, espG).textContent = p.lbl;
   });
-  espBotPins.forEach(p => {
-    const x = colX(p.col), y = rowBotY(4);
-    pinPos[p.id] = { x, y };
-    el("circle", { cx: x, cy: espBot - 6, r: 4.5, fill: p.c, stroke: "#0f172a", "stroke-width": 1, class: "pin-dot" }, espG).onclick = () => selectWire(p.id);
-    el("text", { x, y: espBot - 15, "text-anchor": "middle", fill: "#f8fafc", "font-size": 8.5, "font-family": "Consolas, monospace", "font-weight": "bold" }, espG).textContent = p.lbl;
+  botPins.forEach(p => {
+    pinPos[p.id] = { x: p.x, y: espBot };
+    el("circle", { cx: p.x, cy: espBot - 6, r: 4.5, fill: p.c, class: "pin-dot" }, espG).onclick = () => selectWire(p.id);
+    el("text", { x: p.x, y: espBot - 15, "text-anchor": "middle", fill: "#f8fafc", "font-size": 8.5, "font-family": "Consolas, monospace", "font-weight": "bold" }, espG).textContent = p.lbl;
   });
 
-  // ---------- WIRES ----------
+  // External UNO 5V box at bottom-left
+  el("rect", { x: 24, y: 552, width: 320, height: 36, rx: 8, fill: "#29200e", stroke: "#f59e0b", "stroke-width": 1.6 }, svg);
+  el("text", { x: 184, y: 574, "text-anchor": "middle", fill: "#fde68a", "font-size": 10.5, "font-weight": "bold" }, svg).textContent = "Arduino UNO (Chỉ lấy 5V → Relay & LCD + chung GND)";
+
+  // Wires
   const wirePaths = [
-    { id: "p-3v3",    d: `M ${pinPos["p-3v3"].x} ${pinPos["p-3v3"].y} L ${pinPos["p-3v3"].x} ${railPosTopY}` },
-    { id: "p-gnd",    d: `M ${pinPos["p-gnd"].x} ${pinPos["p-gnd"].y} L ${pinPos["p-gnd"].x} ${railGndTopY}` },
+    { id: "p-3v3",     d: `M 230 ${espTop} L 230 ${railPosTopY}` },
+    { id: "p-gnd",     d: `M 290 ${espTop} L 290 ${railGndTopY}` },
+    { id: "p-uno-gnd", d: `M 120 552 L 120 ${railGndBotY}` },
 
-    { id: "dht-vcc",  d: `M 68 116 L 68 ${railPosTopY}` },
-    { id: "dht-gnd",  d: `M 142 116 L 142 ${railGndTopY}` },
-    { id: "dht-data", d: `M 105 116 L 105 142 L ${pinPos["dht-data"].x} 142 L ${pinPos["dht-data"].x} ${pinPos["dht-data"].y}` },
+    { id: "dht-vcc",   d: `M 48 108 L 48 ${railPosTopY}` },
+    { id: "dht-gnd",   d: `M 120 108 L 120 ${railGndTopY}` },
+    { id: "dht-data",  d: `M 84 108 L 84 128 L 410 128 L 410 ${espTop}` },
 
-    { id: "ldr-top",  d: `M 222 116 L 222 ${railPosTopY}` },
-    { id: "ldr-r",    d: `M 302 116 L 302 ${railGndTopY}` },
-    { id: "ldr-sig",  d: `M 262 116 L 262 152 L ${pinPos["ldr-sig"].x} 152 L ${pinPos["ldr-sig"].x} ${pinPos["ldr-sig"].y}` },
+    { id: "ldr-top",   d: `M 186 108 L 186 ${railPosTopY}` },
+    { id: "ldr-r",     d: `M 260 108 L 260 ${railGndTopY}` },
+    { id: "ldr-sig",   d: `M 223 108 L 223 136 L 350 136 L 350 ${espTop}` },
 
-    { id: "pir-vcc",  d: `M 386 116 L 386 ${railPosTopY}` },
-    { id: "pir-gnd",  d: `M 462 116 L 462 ${railGndTopY}` },
-    { id: "pir-out",  d: `M 424 116 L 424 164 L ${colX(2)} 164 L ${colX(2)} ${rowBotY(4)+18} L ${pinPos["pir-out"].x} ${rowBotY(4)+18} L ${pinPos["pir-out"].x} ${pinPos["pir-out"].y}` },
+    { id: "rfid-vcc",  d: `M 320 108 L 320 ${railPosTopY}` },
+    { id: "rfid-gnd",  d: `M 351 108 L 351 ${railGndTopY}` },
+    { id: "rfid-ss",   d: `M 382 108 L 382 144 L 740 144 L 740 ${espTop}` },
+    { id: "rfid-mosi", d: `M 413 108 L 413 151 L 810 151 L 810 ${espTop}` },
+    { id: "rfid-sck",  d: `M 444 108 L 444 158 L 880 158 L 880 ${espTop}` },
+    { id: "rfid-miso", d: `M 475 108 L 475 165 L 950 165 L 950 ${espTop}` },
+    { id: "rfid-rst",  d: `M 506 108 L 506 172 L 1020 172 L 1020 ${espTop}` },
 
-    { id: "rgb-gnd",  d: `M 656 116 L 656 ${railGndTopY}` },
-    { id: "rgb-r",    d: `M 545 116 L 545 138 L ${colX(27)} 138 L ${colX(27)} ${rowBotY(4)+26} L ${pinPos["rgb-r"].x} ${rowBotY(4)+26} L ${pinPos["rgb-r"].x} ${pinPos["rgb-r"].y}` },
-    { id: "rgb-g",    d: `M 582 116 L 582 146 L ${colX(27)+10} 146 L ${colX(27)+10} ${rowBotY(4)+34} L ${pinPos["rgb-g"].x} ${rowBotY(4)+34} L ${pinPos["rgb-g"].x} ${pinPos["rgb-g"].y}` },
-    { id: "rgb-b",    d: `M 619 116 L 619 154 L ${colX(28)} 154 L ${colX(28)} ${rowBotY(4)+42} L ${pinPos["rgb-b"].x} ${rowBotY(4)+42} L ${pinPos["rgb-b"].x} ${pinPos["rgb-b"].y}` },
+    { id: "rly-vcc",   d: `M 560 108 L 560 184 L 152 184 L 152 ${railUno5vY}` },
+    { id: "rly-gnd",   d: `M 588 108 L 588 ${railGndTopY}` },
+    { id: "rly-in",    d: `M 616 108 L 616 132 L 470 132 L 470 ${espTop}` },
+    { id: "led-pos",   d: `M 644 108 L 644 139 L 530 139 L 530 ${espTop}` },
+    { id: "led-neg",   d: `M 668 108 L 668 ${railGndTopY}` },
 
-    { id: "buz-neg",  d: `M 786 116 L 786 ${railGndTopY}` },
-    { id: "buz-pos",  d: `M 738 116 L 738 162 L ${colX(29)} 162 L ${colX(29)} ${rowBotY(4)+50} L ${pinPos["buz-pos"].x} ${rowBotY(4)+50} L ${pinPos["buz-pos"].x} ${pinPos["buz-pos"].y}` },
+    { id: "btn1-gnd",  d: `M 750 108 L 750 ${railGndTopY}` },
+    { id: "btn2-gnd",  d: `M 814 108 L 814 ${railGndTopY}` },
+    { id: "btn3-gnd",  d: `M 878 108 L 878 ${railGndTopY}` },
+    { id: "btn1-sig",  d: `M 722 108 L 722 120 L 118 120 L 118 482 L 270 482 L 270 ${espBot}` },
+    { id: "btn2-sig",  d: `M 786 108 L 786 125 L 130 125 L 130 472 L 360 472 L 360 ${espBot}` },
+    { id: "btn3-sig",  d: `M 850 108 L 850 130 L 142 130 L 142 462 L 450 462 L 450 ${espBot}` },
 
-    { id: "btn-gnd",  d: `M 926 116 L 926 ${railGndTopY}` },
-    { id: "btn-sig",  d: `M 874 116 L 874 170 L ${colX(3)} 170 L ${colX(3)} ${rowBotY(4)+58} L ${pinPos["btn-sig"].x} ${rowBotY(4)+58} L ${pinPos["btn-sig"].x} ${pinPos["btn-sig"].y}` },
+    { id: "rgb-gnd",   d: `M 1018 108 L 1018 ${railGndTopY}` },
+    { id: "buz-neg",   d: `M 1084 108 L 1084 ${railGndTopY}` },
+    { id: "rgb-r",     d: `M 932 108 L 932 178 L 1152 178 L 1152 468 L 590 468 L 590 ${espBot}` },
+    { id: "rgb-g",     d: `M 960 108 L 960 183 L 1166 183 L 1166 476 L 680 476 L 680 ${espBot}` },
+    { id: "rgb-b",     d: `M 988 108 L 988 188 L 1180 188 L 1180 484 L 770 484 L 770 ${espBot}` },
+    { id: "buz-pos",   d: `M 1054 108 L 1054 193 L 1194 193 L 1194 492 L 870 492 L 870 ${espBot}` },
 
-    { id: "lcd-vcc",  d: `M 1020 116 L 1020 ${railPosTopY}` },
-    { id: "lcd-gnd",  d: `M 1066 116 L 1066 ${railGndTopY}` },
-    { id: "lcd-sda",  d: `M 1112 116 L 1112 146 L ${pinPos["lcd-sda"].x} 146 L ${pinPos["lcd-sda"].x} ${pinPos["lcd-sda"].y}` },
-    { id: "lcd-scl",  d: `M 1158 116 L 1158 158 L ${pinPos["lcd-scl"].x} 158 L ${pinPos["lcd-scl"].x} ${pinPos["lcd-scl"].y}` },
+    { id: "lcd-vcc",   d: `M 1148 108 L 1148 518 L 1148 ${railUno5vY}` },
+    { id: "lcd-gnd",   d: `M 1186 108 L 1186 ${railGndTopY}` },
+    { id: "lcd-sda",   d: `M 1226 108 L 1226 146 L 600 146 L 600 ${espTop}` },
+    { id: "lcd-scl",   d: `M 1266 108 L 1266 156 L 660 156 L 660 ${espTop}` },
   ];
 
   const layer = el("g", {}, svg);
@@ -467,7 +478,7 @@ function renderSVG() {
     let cls = "wire";
     if (selectedWire) cls += isSel ? " hi" : " dim";
     else if (!inGrp) cls += " dim";
-    el("path", { d: wp.d, stroke: w.color, "stroke-width": isSel ? 4.6 : 2.5, class: cls }, layer).onclick = () => selectWire(w.id);
+    el("path", { d: wp.d, stroke: w.color, "stroke-width": isSel ? 4.6 : 2.3, class: cls }, layer).onclick = () => selectWire(w.id);
   });
 }
 
