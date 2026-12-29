@@ -262,12 +262,38 @@
       <button class="btn" onclick="setAllLights(false)">&#127769; Tắt cả 3 đèn</button>
     </div>
 
-    <div class="sec-title">Quản lý thẻ từ RFID (RC522)</div>
+    <div class="sec-title">Quản lý thẻ từ RFID (RC522) &amp; Lịch sử Ra/Vào</div>
     <div class="card">
       <div class="kpi-sub" id="rfidStatus" style="margin:0 0 10px;color:#000000;">RC522: -- • Trạng thái phòng: --</div>
       <div class="btn-row">
         <button class="btn primary" onclick="sendCmd({rfid_learn:true}, 'Hãy đặt thẻ lên RC522...')">Học thẻ mới</button>
         <button class="btn" onclick="sendCmd({rfid_clear:true}, 'Đã xóa toàn bộ thẻ đã lưu')">Xóa thẻ</button>
+      </div>
+      <div class="btn-row">
+        <button class="btn primary" style="background:#15803d;border-color:#166534;" onclick="exportRfidExcel()">&#128229; Xuất Excel (.xlsx)</button>
+        <button class="btn" onclick="loadRfidLogs()">&#128260; Làm mới lịch sử</button>
+      </div>
+      <div class="stats-3" id="rfidStatsBar">
+        <div class="stat-mini"><b style="color:#15803d" id="rfInCount">0</b><span>Lượt Vào</span></div>
+        <div class="stat-mini"><b style="color:#0369a1" id="rfOutCount">0</b><span>Lượt Ra</span></div>
+        <div class="stat-mini"><b style="color:#dc2626" id="rfDenyCount">0</b><span>Thẻ lạ / Khóa</span></div>
+      </div>
+      <div style="overflow-x:auto;margin-top:12px;">
+        <table style="width:100%;border-collapse:collapse;font-size:0.9rem;text-align:left;">
+          <thead>
+            <tr style="background:#f1f5f9;border-bottom:2px solid #94a3b8;">
+              <th style="padding:8px;">Thời gian</th>
+              <th style="padding:8px;">Sự kiện</th>
+              <th style="padding:8px;">UID Thẻ</th>
+              <th style="padding:8px;">Thời gian ở</th>
+              <th style="padding:8px;">Môi trường</th>
+              <th style="padding:8px;">Ghi chú</th>
+            </tr>
+          </thead>
+          <tbody id="rfidLogBody">
+            <tr><td colspan="6" style="padding:10px;text-align:center;color:#475569;">Chưa có dữ liệu ra/vào RFID</td></tr>
+          </tbody>
+        </table>
       </div>
     </div>
   </section>
@@ -542,6 +568,41 @@ function toggleHotel() {
 }
 
 function pad2(n) { return String(n ?? 0).padStart(2, "0"); }
+function exportRfidExcel() {
+  showToast("Đang tạo file Excel (.xlsx)...");
+  window.location.href = "/api/rfid-export.xlsx";
+}
+
+function loadRfidLogs() {
+  fetch("/api/rfid-logs").then(r => r.json()).then(d => {
+    const st = d.stats || {};
+    setText("rfInCount", String(st.checkin || 0));
+    setText("rfOutCount", String(st.checkout || 0));
+    setText("rfDenyCount", String((st.denied || 0) + (st.locked || 0)));
+    const tb = document.getElementById("rfidLogBody");
+    const items = d.items || [];
+    if (!items.length) {
+      tb.innerHTML = '<tr><td colspan="6" style="padding:10px;text-align:center;color:#475569;">Chưa có dữ liệu ra/vào RFID</td></tr>';
+      return;
+    }
+    tb.innerHTML = items.slice(0, 20).map(it => {
+      const col = it.type === "checkin" ? "#15803d" : (it.type === "checkout" ? "#0369a1" : (it.type === "denied" || it.type === "locked" ? "#dc2626" : "#b45309"));
+      const dur = it.duration_s != null ? `${Math.floor(it.duration_s/60)}p ${String(it.duration_s%60).padStart(2,"0")}s` : "--";
+      const env = `${it.temp_c != null ? it.temp_c.toFixed(1) + "°C" : "--"} | ${it.hum_pct != null ? Math.round(it.hum_pct) + "%" : "--"} | ${it.ldr_pct ?? "--"}%`;
+      return `<tr style="border-bottom:1px solid #e2e8f0;">
+        <td style="padding:7px 8px;white-space:nowrap;font-weight:700;">${it.date} ${it.time}</td>
+        <td style="padding:7px 8px;font-weight:800;color:${col};">${it.label}</td>
+        <td style="padding:7px 8px;font-family:ui-monospace,Consolas,monospace;font-weight:700;">${it.uid}</td>
+        <td style="padding:7px 8px;font-weight:700;">${dur}</td>
+        <td style="padding:7px 8px;white-space:nowrap;">${env}</td>
+        <td style="padding:7px 8px;">${it.note}</td>
+      </tr>`;
+    }).join("");
+  }).catch(() => {});
+}
+
+let lastSeenRfidEv = "";
+
 function saveSchedule() {
   const en = document.getElementById("schedEn").checked;
   const [on_h, on_m] = document.getElementById("onTime").value.split(":").map(Number);
@@ -652,6 +713,14 @@ function applyState(s, fromOptimistic = false) {
     ? `RC522: Sẵn sàng • ${s.rfid_learn ? "ĐANG CHỜ QUẸT THẺ MỚI..." : rLabel}${s.rfid_uid ? " • UID: " + s.rfid_uid : ""}`
     : "RC522: Chưa kết nối (SS=10, MOSI=11, SCK=12, MISO=13, RST=21)");
 
+  const evNow = String(s.rfid_event || "");
+  if (evNow && evNow !== lastSeenRfidEv) {
+    lastSeenRfidEv = evNow;
+    setTimeout(loadRfidLogs, 250);
+  } else if (!evNow) {
+    lastSeenRfidEv = "";
+  }
+
   const ab = document.getElementById("alarmBar");
   if (s.alarm_heat) {
     ab.classList.add("show");
@@ -752,6 +821,7 @@ fetch("/api/network").then(r => r.json()).then(n => {
 
 document.getElementById("webPin").value = localStorage.getItem("sh_pin") || "";
 loadSecurity();
+loadRfidLogs();
 connectSSE();
 setInterval(() => loadHistory(false), 5000);
 </script>

@@ -7,7 +7,9 @@ Smart Home Web App Server (HTTP + SSE + SQLite + MQTT)
 - Mở trình duyệt: http://localhost:8080
 """
 
+import csv
 import hmac
+import io
 import json
 import os
 import queue
@@ -17,6 +19,8 @@ import threading
 import time
 import urllib.parse
 import urllib.request
+import zipfile
+from html import escape as xml_escape
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
@@ -353,8 +357,283 @@ def init_db():
             )
             """
         )
+        conn.execute(
+            """
+            CREATE TABLE IF NOT EXISTS rfid_logs (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                ts INTEGER NOT NULL,
+                date_str TEXT NOT NULL,
+                time_str TEXT NOT NULL,
+                event_type TEXT NOT NULL,
+                event_label TEXT NOT NULL,
+                uid TEXT,
+                room_state TEXT,
+                mode TEXT,
+                temp_c REAL,
+                hum_pct REAL,
+                ldr_pct INTEGER,
+                led1 INTEGER,
+                led2 INTEGER,
+                led3 INTEGER,
+                duration_s INTEGER,
+                rssi INTEGER,
+                note TEXT
+            )
+            """
+        )
         conn.commit()
         conn.close()
+
+
+RFID_EVENT_LABELS = {
+    "checkin": "VÀO PHÒNG (Check-in)",
+    "checkout": "RA PHÒNG (Check-out)",
+    "denied": "THẺ LẠ BỊ TỪ CHỐI",
+    "learned": "HỌC THẺ MỚI",
+    "locked": "BẤM KHI CHƯA CÓ THẺ",
+}
+
+
+def log_rfid_event(ev: str, snap: dict, note: str = ""):
+    ts = int(time.time())
+    date_str = time.strftime("%Y-%m-%d", time.localtime(ts))
+    time_str = time.strftime("%H:%M:%S", time.localtime(ts))
+    uid = str(snap.get("rfid_uid") or "")
+    label = RFID_EVENT_LABELS.get(ev, ev.upper())
+    duration_s = None
+    with db_lock:
+        try:
+            conn = sqlite3.connect(DB_PATH)
+            if ev == "checkout":
+                row = conn.execute(
+                    "SELECT ts FROM rfid_logs WHERE event_type = 'checkin' ORDER BY id DESC LIMIT 1"
+                ).fetchone()
+                if row and row[0]:
+                    duration_s = max(0, ts - int(row[0]))
+            conn.execute(
+                """
+                INSERT INTO rfid_logs (
+                    ts, date_str, time_str, event_type, event_label, uid,
+                    room_state, mode, temp_c, hum_pct, ldr_pct,
+                    led1, led2, led3, duration_s, rssi, note
+                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                """,
+                (
+                    ts, date_str, time_str, ev[:24], label, uid[:32],
+                    str(snap.get("room_state") or ""),
+                    str(snap.get("mode") or ""),
+                    float(snap.get("temp_c") or 0.0) if snap.get("dht_ok") else None,
+                    float(snap.get("hum_pct") or 0.0) if snap.get("dht_ok") else None,
+                    int(snap.get("ldr_pct") or 0),
+                    1 if snap.get("light_on") else 0,
+                    1 if snap.get("relay_on") else 0,
+                    1 if snap.get("led3_on") else 0,
+                    duration_s,
+                    int(snap.get("rssi") or 0),
+                    note[:180],
+                ),
+            )
+            conn.execute("DELETE FROM rfid_logs WHERE id NOT IN (SELECT id FROM rfid_logs ORDER BY id DESC LIMIT 1000)")
+            conn.commit()
+            conn.close()
+        except Exception:
+            pass
+
+
+def fetch_rfid_logs(limit: int = 100) -> dict:
+    with db_lock:
+        try:
+            conn = sqlite3.connect(DB_PATH)
+            rows = conn.execute(
+                """
+                SELECT id, ts, date_str, time_str, event_type, event_label, uid,
+                       room_state, mode, temp_c, hum_pct, ldr_pct,
+                       led1, led2, led3, duration_s, rssi, note
+                FROM rfid_logs ORDER BY id DESC LIMIT ?
+                """,
+                (limit,),
+            ).fetchall()
+            stats_row = conn.execute(
+                """
+                SELECT
+                    COUNT(*),
+                    SUM(CASE WHEN event_type='checkin' THEN 1 ELSE 0 END),
+                    SUM(CASE WHEN event_type='checkout' THEN 1 ELSE 0 END),
+                    SUM(CASE WHEN event_type='denied' THEN 1 ELSE 0 END),
+                    SUM(CASE WHEN event_type='locked' THEN 1 ELSE 0 END),
+                    AVG(CASE WHEN event_type='checkout' AND duration_s IS NOT NULL THEN duration_s END)
+                FROM rfid_logs
+                """
+            ).fetchone()
+            conn.close()
+            items = [
+                {
+                    "id": r[0], "ts": r[1], "date": r[2], "time": r[3],
+                    "type": r[4], "label": r[5], "uid": r[6] or "--",
+                    "room_state": r[7], "mode": (r[8] or "").upper(),
+                    "temp_c": r[9], "hum_pct": r[10], "ldr_pct": r[11],
+                    "led1": bool(r[12]), "led2": bool(r[13]), "led3": bool(r[14]),
+                    "duration_s": r[15], "rssi": r[16], "note": r[17] or "",
+                }
+                for r in rows
+            ]
+            return {
+                "items": items,
+                "stats": {
+                    "total": int(stats_row[0] or 0),
+                    "checkin": int(stats_row[1] or 0),
+                    "checkout": int(stats_row[2] or 0),
+                    "denied": int(stats_row[3] or 0),
+                    "locked": int(stats_row[4] or 0),
+                    "avg_duration_s": round(float(stats_row[5]), 1) if stats_row[5] is not None else 0.0,
+                },
+            }
+        except Exception:
+            return {"items": [], "stats": {"total": 0, "checkin": 0, "checkout": 0, "denied": 0, "locked": 0, "avg_duration_s": 0.0}}
+
+
+def _xlsx_col_name(idx: int) -> str:
+    name = ""
+    while idx > 0:
+        idx, rem = divmod(idx - 1, 26)
+        name = chr(65 + rem) + name
+    return name
+
+
+def _xlsx_sheet_xml(rows: list[list], header_style: int = 1) -> str:
+    out = [
+        '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>',
+        '<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main">',
+        "<sheetData>",
+    ]
+    for r_idx, row in enumerate(rows, start=1):
+        out.append(f'<row r="{r_idx}">')
+        style_attr = f' s="{header_style}"' if r_idx == 1 else ""
+        for c_idx, val in enumerate(row, start=1):
+            ref = f"{_xlsx_col_name(c_idx)}{r_idx}"
+            if val is None or val == "":
+                out.append(f'<c r="{ref}"{style_attr}/>')
+            elif isinstance(val, (int, float)) and not isinstance(val, bool):
+                out.append(f'<c r="{ref}"{style_attr}><v>{val}</v></c>')
+            else:
+                txt = xml_escape(str(val))
+                out.append(f'<c r="{ref}" t="inlineStr"{style_attr}><is><t>{txt}</t></is></c>')
+        out.append("</row>")
+    out.append("</sheetData></worksheet>")
+    return "".join(out)
+
+
+def build_rfid_xlsx() -> bytes:
+    data = fetch_rfid_logs(1000)
+    items = data["items"]
+    st = data["stats"]
+
+    detail_rows: list[list] = [[
+        "STT", "Ngày", "Giờ", "Sự kiện", "Mã thẻ (UID)", "Trạng thái phòng",
+        "Thời gian ở (giây)", "Thời gian ở (mm:ss)", "Chế độ",
+        "Nhiệt độ (°C)", "Độ ẩm (%)", "Ánh sáng (%)",
+        "Đèn 1 (GPIO 7)", "Đèn 2 (GPIO 6)", "Đèn 3 (GPIO 39)",
+        "Wi-Fi (dBm)", "Ghi chú chi tiết",
+    ]]
+    for idx, it in enumerate(items, start=1):
+        dur = it["duration_s"]
+        dur_fmt = f"{dur // 60:02d}p {dur % 60:02d}s" if dur is not None else ""
+        detail_rows.append([
+            idx,
+            it["date"],
+            it["time"],
+            it["label"],
+            it["uid"],
+            it["room_state"],
+            dur if dur is not None else "",
+            dur_fmt,
+            it["mode"],
+            round(it["temp_c"], 1) if it["temp_c"] is not None else "ERR",
+            round(it["hum_pct"], 0) if it["hum_pct"] is not None else "ERR",
+            it["ldr_pct"],
+            "BẬT" if it["led1"] else "TẮT",
+            "BẬT" if it["led2"] else "TẮT",
+            "BẬT" if it["led3"] else "TẮT",
+            it["rssi"],
+            it["note"],
+        ])
+
+    avg_s = int(round(st["avg_duration_s"]))
+    summary_rows: list[list] = [
+        ["Chỉ số thống kê RFID Hotel Keycard", "Giá trị", "Ghi chú"],
+        ["Thời điểm xuất báo cáo", time.strftime("%Y-%m-%d %H:%M:%S"), "Giờ hệ thống"],
+        ["Tổng số sự kiện đã ghi", st["total"], "Lưu trữ tối đa 1000 bản ghi gần nhất"],
+        ["Số lượt VÀO PHÒNG (Check-in)", st["checkin"], "Đặt thẻ hợp lệ lên RC522"],
+        ["Số lượt RA PHÒNG (Check-out)", st["checkout"], "Rút thẻ hết 10s đếm ngược"],
+        ["Số lần THẺ LẠ BỊ TỪ CHỐI", st["denied"], "Cảnh báo thẻ không hợp lệ"],
+        ["Số lần bấm khi chưa đặt thẻ", st["locked"], "Bảo mật khóa nút/app khi phòng trống"],
+        ["Thời gian ở trung bình (giây)", st["avg_duration_s"], f"Tương đương {avg_s // 60:02d}p {avg_s % 60:02d}s"],
+    ]
+
+    content_types = (
+        '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>'
+        '<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types">'
+        '<Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/>'
+        '<Default Extension="xml" ContentType="application/xml"/>'
+        '<Override PartName="/xl/workbook.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"/>'
+        '<Override PartName="/xl/worksheets/sheet1.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/>'
+        '<Override PartName="/xl/worksheets/sheet2.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/>'
+        '<Override PartName="/xl/styles.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.styles+xml"/>'
+        '</Types>'
+    )
+    rels = (
+        '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>'
+        '<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">'
+        '<Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="xl/workbook.xml"/>'
+        '</Relationships>'
+    )
+    wb_rels = (
+        '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>'
+        '<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">'
+        '<Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet1.xml"/>'
+        '<Relationship Id="rId2" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet2.xml"/>'
+        '<Relationship Id="rId3" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/styles" Target="styles.xml"/>'
+        '</Relationships>'
+    )
+    workbook = (
+        '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>'
+        '<workbook xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" '
+        'xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships">'
+        '<sheets>'
+        '<sheet name="LichSu_RaVao_RFID" sheetId="1" r:id="rId1"/>'
+        '<sheet name="TongHop_ThongKe" sheetId="2" r:id="rId2"/>'
+        '</sheets></workbook>'
+    )
+    styles = (
+        '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>'
+        '<styleSheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main">'
+        '<fonts count="2">'
+        '<font><sz val="11"/><name val="Calibri"/></font>'
+        '<font><b/><sz val="11"/><color rgb="FFFFFFFF"/><name val="Calibri"/></font>'
+        '</fonts>'
+        '<fills count="3">'
+        '<fill><patternFill patternType="none"/></fill>'
+        '<fill><patternFill patternType="gray125"/></fill>'
+        '<fill><patternFill patternType="solid"><fgColor rgb="FF0284C7"/></patternFill></fill>'
+        '</fills>'
+        '<borders count="1"><border><left/><right/><top/><bottom/><diagonal/></border></borders>'
+        '<cellStyleXfs count="1"><xf numFmtId="0" fontId="0" fillId="0" borderId="0"/></cellStyleXfs>'
+        '<cellXfs count="2">'
+        '<xf numFmtId="0" fontId="0" fillId="0" borderId="0" xfId="0"/>'
+        '<xf numFmtId="0" fontId="1" fillId="2" borderId="0" xfId="0" applyFont="1" applyFill="1"/>'
+        '</cellXfs></styleSheet>'
+    )
+
+    buf = io.BytesIO()
+    with zipfile.ZipFile(buf, "w", zipfile.ZIP_DEFLATED) as zf:
+        zf.writestr("[Content_Types].xml", content_types)
+        zf.writestr("_rels/.rels", rels)
+        zf.writestr("xl/_rels/workbook.xml.rels", wb_rels)
+        zf.writestr("xl/workbook.xml", workbook)
+        zf.writestr("xl/styles.xml", styles)
+        zf.writestr("xl/worksheets/sheet1.xml", _xlsx_sheet_xml(detail_rows, header_style=1))
+        zf.writestr("xl/worksheets/sheet2.xml", _xlsx_sheet_xml(summary_rows, header_style=1))
+    return buf.getvalue()
 
 
 def log_security_event(event_type: str, source: str, detail: str):
@@ -598,17 +877,22 @@ def start_mqtt():
             uid = snap.get("rfid_uid", "")
             if ev == "checkin":
                 log_security_event("rfid_checkin", f"UID:{uid}", "Cap dien phong")
+                log_rfid_event("checkin", snap, f"Đặt thẻ {uid} — Cấp điện mở khóa phòng")
                 send_telegram_async(format_status_html(f"🏨 CHECK-IN (Thẻ {uid})", snap, "Đã cấp điện Relay và mở khóa điều khiển phòng."), force=True)
             elif ev == "checkout":
                 log_security_event("rfid_checkout", f"UID:{uid}", "Het 10s ngat dien")
+                log_rfid_event("checkout", snap, f"Rút thẻ {uid} hết 10s đếm ngược — Ngắt điện phòng")
                 send_telegram_async(format_status_html("🚪 CHECK-OUT (Đã rút thẻ)", snap, "Đã ngắt Relay và tắt đèn tiết kiệm điện."), force=True)
             elif ev == "denied":
                 log_security_event("rfid_denied", f"UID:{uid}", "Tu choi cap dien")
+                log_rfid_event("denied", snap, f"Từ chối thẻ lạ {uid} — Không cấp điện")
                 send_telegram_async(format_status_html(f"🚫 THẺ LẠ BỊ TỪ CHỐI ({uid})", snap, "Hệ thống không cấp điện phòng."), force=True)
             elif ev == "locked":
                 log_security_event("rfid_locked", "BTN/APP", "Chua dat the RFID")
+                log_rfid_event("locked", snap, "Bấm nút/App khi phòng đang khóa (chưa có thẻ)")
             elif ev == "learned":
                 log_security_event("rfid_learned", f"UID:{uid}", "Da luu NVS")
+                log_rfid_event("learned", snap, f"Học và lưu thẻ mới {uid} vào NVS")
                 send_telegram_async(f"💳 Đã lưu thẻ từ mới <code>{uid}</code> vào bộ nhớ NVS.", force=True)
         elif not ev:
             tg_prev_flags["rfid_event"] = ""
@@ -694,6 +978,18 @@ class Handler(BaseHTTPRequestHandler):
             self.wfile.write(body)
         elif self.path.startswith("/api/history"):
             self._send_json(200, fetch_history(40))
+        elif self.path.startswith("/api/rfid-logs"):
+            self._send_json(200, fetch_rfid_logs(100))
+        elif self.path.startswith("/api/rfid-export.xlsx"):
+            xlsx_bytes = build_rfid_xlsx()
+            fname = f"RFID_LichSu_RaVao_{time.strftime('%Y%m%d_%H%M%S')}.xlsx"
+            self.send_response(200)
+            self.send_header("Content-Type", "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet")
+            self.send_header("Content-Disposition", f'attachment; filename="{fname}"')
+            self.send_header("Cache-Control", "no-store")
+            self.send_header("Content-Length", str(len(xlsx_bytes)))
+            self.end_headers()
+            self.wfile.write(xlsx_bytes)
         elif self.path.startswith("/api/security"):
             self._send_json(200, {
                 "pin_required": bool(WEB_PIN),
