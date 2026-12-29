@@ -72,6 +72,8 @@ state = {
     "card_present": False,
     "grace_s": 0,
     "rfid_uid": "",
+    "rfid_room_code": "",
+    "rfid_card_name": "",
     "rfid_event": "",
     "r": 255,
     "g": 220,
@@ -256,7 +258,10 @@ def telegram_bot_loop():
                     continue  # Chi chap nhan lenh tu dung chu so huu
                 txt = str(msg.get("text", "")).strip().lower().split()[0] if msg.get("text") else ""
                 with state_lock:
-                    snap = dict(state)
+                    rc, cn = get_rfid_card_info(state.get("rfid_uid", ""))
+            state["rfid_room_code"] = rc
+            state["rfid_card_name"] = cn
+            snap = dict(state)
                 if txt == "/status":
                     send_telegram_async(format_status_html("🏠 TRẠNG THÁI SMART HOME", snap), force=True)
                 elif txt == "/lighton":
@@ -308,6 +313,9 @@ def watchdog_offline_loop():
         time.sleep(5)
         with state_lock:
             seen = state["last_seen"]
+            rc, cn = get_rfid_card_info(state.get("rfid_uid", ""))
+            state["rfid_room_code"] = rc
+            state["rfid_card_name"] = cn
             snap = dict(state)
         if seen <= 0:
             continue
@@ -377,10 +385,87 @@ def init_db():
                 led3 INTEGER,
                 duration_s INTEGER,
                 rssi INTEGER,
-                note TEXT
+                note TEXT,
+                room_code TEXT,
+                card_name TEXT
             )
             """
         )
+        conn.execute(
+            """
+            CREATE TABLE IF NOT EXISTS rfid_cards (
+                uid TEXT PRIMARY KEY,
+                room_code TEXT NOT NULL,
+                card_name TEXT NOT NULL,
+                updated_at TEXT NOT NULL
+            )
+            """
+        )
+        for col in ("room_code", "card_name"):
+            try:
+                conn.execute(f"ALTER TABLE rfid_logs ADD COLUMN {col} TEXT")
+            except sqlite3.OperationalError:
+                pass
+        conn.commit()
+        conn.close()
+
+
+def get_rfid_card_info(uid: str) -> tuple[str, str]:
+    u = str(uid or "").strip().upper()
+    if not u:
+        return "", ""
+    with db_lock:
+        try:
+            conn = sqlite3.connect(DB_PATH)
+            row = conn.execute("SELECT room_code, card_name FROM rfid_cards WHERE uid = ?", (u,)).fetchone()
+            conn.close()
+            if row:
+                return str(row[0] or ""), str(row[1] or "")
+        except Exception:
+            pass
+    return "", ""
+
+
+def list_rfid_cards() -> list[dict]:
+    with db_lock:
+        try:
+            conn = sqlite3.connect(DB_PATH)
+            rows = conn.execute(
+                "SELECT uid, room_code, card_name, updated_at FROM rfid_cards ORDER BY room_code ASC, uid ASC"
+            ).fetchall()
+            conn.close()
+            return [{"uid": r[0], "room_code": r[1], "card_name": r[2], "updated_at": r[3]} for r in rows]
+        except Exception:
+            return []
+
+
+def save_rfid_card(uid: str, room_code: str, card_name: str):
+    u = str(uid or "").strip().upper()[:32]
+    rc = str(room_code or "").strip()[:32]
+    cn = str(card_name or "").strip()[:64]
+    if not u:
+        return
+    with db_lock:
+        conn = sqlite3.connect(DB_PATH)
+        conn.execute(
+            """
+            INSERT INTO rfid_cards (uid, room_code, card_name, updated_at)
+            VALUES (?, ?, ?, ?)
+            ON CONFLICT(uid) DO UPDATE SET room_code=excluded.room_code, card_name=excluded.card_name, updated_at=excluded.updated_at
+            """,
+            (u, rc, cn, time.strftime("%Y-%m-%d %H:%M:%S")),
+        )
+        conn.commit()
+        conn.close()
+
+
+def delete_rfid_card(uid: str):
+    u = str(uid or "").strip().upper()[:32]
+    if not u:
+        return
+    with db_lock:
+        conn = sqlite3.connect(DB_PATH)
+        conn.execute("DELETE FROM rfid_cards WHERE uid = ?", (u,))
         conn.commit()
         conn.close()
 
@@ -398,7 +483,8 @@ def log_rfid_event(ev: str, snap: dict, note: str = ""):
     ts = int(time.time())
     date_str = time.strftime("%Y-%m-%d", time.localtime(ts))
     time_str = time.strftime("%H:%M:%S", time.localtime(ts))
-    uid = str(snap.get("rfid_uid") or "")
+    uid = str(snap.get("rfid_uid") or "").strip().upper()
+    room_code, card_name = get_rfid_card_info(uid)
     label = RFID_EVENT_LABELS.get(ev, ev.upper())
     duration_s = None
     with db_lock:
@@ -415,8 +501,8 @@ def log_rfid_event(ev: str, snap: dict, note: str = ""):
                 INSERT INTO rfid_logs (
                     ts, date_str, time_str, event_type, event_label, uid,
                     room_state, mode, temp_c, hum_pct, ldr_pct,
-                    led1, led2, led3, duration_s, rssi, note
-                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                    led1, led2, led3, duration_s, rssi, note, room_code, card_name
+                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
                 """,
                 (
                     ts, date_str, time_str, ev[:24], label, uid[:32],
@@ -431,6 +517,8 @@ def log_rfid_event(ev: str, snap: dict, note: str = ""):
                     duration_s,
                     int(snap.get("rssi") or 0),
                     note[:180],
+                    room_code[:32],
+                    card_name[:64],
                 ),
             )
             conn.execute("DELETE FROM rfid_logs WHERE id NOT IN (SELECT id FROM rfid_logs ORDER BY id DESC LIMIT 1000)")
@@ -448,7 +536,8 @@ def fetch_rfid_logs(limit: int = 100) -> dict:
                 """
                 SELECT id, ts, date_str, time_str, event_type, event_label, uid,
                        room_state, mode, temp_c, hum_pct, ldr_pct,
-                       led1, led2, led3, duration_s, rssi, note
+                       led1, led2, led3, duration_s, rssi, note,
+                       COALESCE(room_code, ''), COALESCE(card_name, '')
                 FROM rfid_logs ORDER BY id DESC LIMIT ?
                 """,
                 (limit,),
@@ -474,6 +563,7 @@ def fetch_rfid_logs(limit: int = 100) -> dict:
                     "temp_c": r[9], "hum_pct": r[10], "ldr_pct": r[11],
                     "led1": bool(r[12]), "led2": bool(r[13]), "led3": bool(r[14]),
                     "duration_s": r[15], "rssi": r[16], "note": r[17] or "",
+                    "room_code": r[18] or "--", "card_name": r[19] or "Chưa gán tên",
                 }
                 for r in rows
             ]
@@ -529,7 +619,7 @@ def build_rfid_xlsx() -> bytes:
     st = data["stats"]
 
     detail_rows: list[list] = [[
-        "STT", "Ngày", "Giờ", "Sự kiện", "Mã thẻ (UID)", "Trạng thái phòng",
+        "STT", "Ngày", "Giờ", "Sự kiện", "Mã thẻ (UID)", "Mã phòng", "Tên thẻ / Khách", "Trạng thái phòng",
         "Thời gian ở (giây)", "Thời gian ở (mm:ss)", "Chế độ",
         "Nhiệt độ (°C)", "Độ ẩm (%)", "Ánh sáng (%)",
         "Đèn 1 (GPIO 7)", "Đèn 2 (GPIO 6)", "Đèn 3 (GPIO 39)",
@@ -544,6 +634,8 @@ def build_rfid_xlsx() -> bytes:
             it["time"],
             it["label"],
             it["uid"],
+            it["room_code"],
+            it["card_name"],
             it["room_state"],
             dur if dur is not None else "",
             dur_fmt,
@@ -827,6 +919,9 @@ def start_mqtt():
             ):
                 if k in obj:
                     state[k] = obj[k]
+            rc, cn = get_rfid_card_info(state.get("rfid_uid", ""))
+            state["rfid_room_code"] = rc
+            state["rfid_card_name"] = cn
             snap = dict(state)
         save_telemetry_db(snap)
         # Canh bao qua nhiet + bao hoi phuc
@@ -875,14 +970,17 @@ def start_mqtt():
         if ev and ev != tg_prev_flags["rfid_event"]:
             tg_prev_flags["rfid_event"] = ev
             uid = snap.get("rfid_uid", "")
+            rc = snap.get("rfid_room_code", "")
+            cn = snap.get("rfid_card_name", "")
+            room_tag = f" {rc}" + (f" ({cn})" if cn else "") if rc else ""
             if ev == "checkin":
-                log_security_event("rfid_checkin", f"UID:{uid}", "Cap dien phong")
-                log_rfid_event("checkin", snap, f"Đặt thẻ {uid} — Cấp điện mở khóa phòng")
-                send_telegram_async(format_status_html(f"🏨 CHECK-IN (Thẻ {uid})", snap, "Đã cấp điện Relay và mở khóa điều khiển phòng."), force=True)
+                log_security_event("rfid_checkin", f"UID:{uid}", f"Cap dien phong{room_tag}")
+                log_rfid_event("checkin", snap, f"Đặt thẻ {uid}{room_tag} — Cấp điện mở khóa phòng")
+                send_telegram_async(format_status_html(f"🏨 CHECK-IN{room_tag} (Thẻ {uid})", snap, "Đã cấp điện và mở khóa điều khiển phòng."), force=True)
             elif ev == "checkout":
-                log_security_event("rfid_checkout", f"UID:{uid}", "Het 10s ngat dien")
-                log_rfid_event("checkout", snap, f"Rút thẻ {uid} hết 10s đếm ngược — Ngắt điện phòng")
-                send_telegram_async(format_status_html("🚪 CHECK-OUT (Đã rút thẻ)", snap, "Đã ngắt Relay và tắt đèn tiết kiệm điện."), force=True)
+                log_security_event("rfid_checkout", f"UID:{uid}", f"Het 10s ngat dien{room_tag}")
+                log_rfid_event("checkout", snap, f"Rút thẻ {uid}{room_tag} hết 10s đếm ngược — Ngắt điện phòng")
+                send_telegram_async(format_status_html(f"🚪 CHECK-OUT{room_tag} (Đã rút thẻ)", snap, "Đã ngắt điện và tắt đèn tiết kiệm điện."), force=True)
             elif ev == "denied":
                 log_security_event("rfid_denied", f"UID:{uid}", "Tu choi cap dien")
                 log_rfid_event("denied", snap, f"Từ chối thẻ lạ {uid} — Không cấp điện")
@@ -980,6 +1078,8 @@ class Handler(BaseHTTPRequestHandler):
             self._send_json(200, fetch_history(40))
         elif self.path.startswith("/api/rfid-logs"):
             self._send_json(200, fetch_rfid_logs(100))
+        elif self.path.startswith("/api/rfid-cards"):
+            self._send_json(200, {"cards": list_rfid_cards()})
         elif self.path.startswith("/api/rfid-export.xlsx"):
             xlsx_bytes = build_rfid_xlsx()
             fname = f"RFID_LichSu_RaVao_{time.strftime('%Y%m%d_%H%M%S')}.xlsx"
@@ -1073,7 +1173,10 @@ class Handler(BaseHTTPRequestHandler):
                     broadcast_sse(f"Telegram config saved (enabled={enabled})")
                 elif action == "test":
                     with state_lock:
-                        snap = dict(state)
+                        rc, cn = get_rfid_card_info(state.get("rfid_uid", ""))
+            state["rfid_room_code"] = rc
+            state["rfid_card_name"] = cn
+            snap = dict(state)
                     send_telegram_async(
                         format_status_html("✅ KẾT NỐI TELEGRAM THÀNH CÔNG", snap, "Gõ /help để xem danh sách lệnh điều khiển từ xa."),
                         force=True,
@@ -1084,6 +1187,34 @@ class Handler(BaseHTTPRequestHandler):
             self.send_header("Content-Type", "application/json")
             self.end_headers()
             self.wfile.write(b'{"ok":true}')
+        elif self.path == "/api/rfid-cards":
+            if not self._require_pin(client_ip):
+                return
+            ln = int(self.headers.get("Content-Length", "0"))
+            raw = self.rfile.read(ln) if ln else b"{}"
+            try:
+                body = json.loads(raw.decode("utf-8"))
+                action = body.get("action", "save")
+                uid = str(body.get("uid", "")).strip().upper()
+                if action == "delete":
+                    delete_rfid_card(uid)
+                else:
+                    rc = str(body.get("room_code", "")).strip()
+                    cn = str(body.get("card_name", "")).strip()
+                    if not uid or not rc:
+                        self._send_json(400, {"ok": False, "error": "Cần nhập UID và Mã phòng"})
+                        return
+                    save_rfid_card(uid, rc, cn)
+                with state_lock:
+                    cur_uid = str(state.get("rfid_uid") or "").strip().upper()
+                    if cur_uid == uid:
+                        r2, c2 = get_rfid_card_info(cur_uid)
+                        state["rfid_room_code"] = r2
+                        state["rfid_card_name"] = c2
+                broadcast_sse(f"RFID card updated: {uid}", force=True)
+                self._send_json(200, {"ok": True, "cards": list_rfid_cards()})
+            except Exception as exc:
+                self._send_json(400, {"ok": False, "error": str(exc)})
         else:
             self.send_response(404)
             self.end_headers()
