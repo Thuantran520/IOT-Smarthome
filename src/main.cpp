@@ -1228,16 +1228,15 @@ void updateActuators(unsigned long now) {
   }
   applyRelay(relayOn);
 
-  // Dieu khien RGB LED
+  // Dieu khien LED don sac (GPIO 7) thay cho den RGB: sang khi bat Den (lightOn) HOAC Den phu (relayOn)
   if (overheatAlarm || intrusionAlarm) {
-    // Chop do khi bao dong
     if (now - lastLedToggleAt >= 200) {
       lastLedToggleAt = now;
       statusLedState = !statusLedState;
     }
-    applyRgb(statusLedState, 255, 0, 0);
+    digitalWrite(PIN_LED_ROOM, statusLedState ? HIGH : LOW);
   } else {
-    applyRgb(lightOn, rgbR, rgbG, rgbB);
+    digitalWrite(PIN_LED_ROOM, (lightOn || relayOn) ? HIGH : LOW);
   }
 
   // Dieu khien Active Buzzer (khong chan - millis())
