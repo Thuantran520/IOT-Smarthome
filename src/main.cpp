@@ -62,9 +62,11 @@ bool  pirStuck     = false;
 String pirState    = "warmup";
 
 // Trang thai co cau chap hanh
-bool    lightOn       = false;
-bool    relayOn       = false;  // 5V Relay cap nguon quat/den phong (GPIO 6)
+bool    lightOn       = false;  // Den 1 (GPIO 7)
+bool    relayOn       = false;  // Den 2 (GPIO 6)
+bool    led3On        = false;  // Den 3 (GPIO 39)
 bool    manualRelay   = false;
+bool    manualLed3    = false;
 bool    isDarkState   = false; // Trang thai co hysteresis cho LDR
 
 // Smart Hotel Keycard (RC522 + 5V Relay) - mac dinh BAT bao mat khoa bang the tu!
@@ -156,8 +158,9 @@ void loadRfidPrefs() {
 }
 
 void applyRelay(bool on) {
-  // Da bo module 5V Relay -> chi dieu khien LED don sac (GPIO 7 + 220Ohm)
-  digitalWrite(PIN_LED_ROOM, on ? HIGH : LOW);
+  digitalWrite(PIN_LED_1, lightOn ? HIGH : LOW);
+  digitalWrite(PIN_LED_2, on ? HIGH : LOW);
+  digitalWrite(PIN_LED_3, led3On ? HIGH : LOW);
 }
 
 void initRfid() {
@@ -247,6 +250,9 @@ void updateRfid(unsigned long now) {
         if (hotelMode && wasInactive) {
           relayOn = true;
           lightOn = true;
+          led3On = true;
+          manualRelay = true;
+          manualLed3 = true;
           armed = false;
           rgbR = 255; rgbG = 220; rgbB = 180;
           colorName = "AM AP";
@@ -285,6 +291,8 @@ void updateRfid(unsigned long now) {
         relayOn = false;
         manualRelay = false;
         lightOn = false;
+        led3On = false;
+        manualLed3 = false;
         armed = true;
         rfidEvent = "checkout";
         lastEventSentAt = now;
@@ -1084,22 +1092,12 @@ void updateButton(unsigned long now) {
         denyLockedAction("BTN_MAIN_1X");
         return;
       }
+      // Nhan 1 lan nut chinh GPIO 5: bat/tat Den 3 (GPIO 39) hoac chuyen AUTO
+      manualLed3 = !manualLed3;
+      led3On = manualLed3;
       triggerShortBeep(60);
-      btnCycleIdx = (btnCycleIdx + 1) % 5;
-      lcdScrollIdx = 0;
-      if (btnCycleIdx == 1) {
-        currentMode = "manual"; armed = false; lightOn = true; rgbR = 255; rgbG = 0; rgbB = 0; colorName = "DO";
-      } else if (btnCycleIdx == 2) {
-        currentMode = "manual"; armed = false; lightOn = true; rgbR = 0; rgbG = 255; rgbB = 0; colorName = "XANH LA";
-      } else if (btnCycleIdx == 3) {
-        currentMode = "manual"; armed = false; lightOn = true; rgbR = 0; rgbG = 0; rgbB = 255; colorName = "XANH DUONG";
-      } else if (btnCycleIdx == 4) {
-        currentMode = "manual"; armed = false; lightOn = false; manualBuzzer = false; colorName = "TAT";
-      } else {
-        currentMode = "auto"; armed = true; rgbR = 255; rgbG = 220; rgbB = 180; manualBuzzer = false; colorName = "AM AP";
-      }
-      Serial.printf("[BTN-1x] Mode=%s | Armed=%d | Mau=%s | RGB=(%u,%u,%u) | light=%d\n",
-                    currentMode.c_str(), armed, colorName, rgbR, rgbG, rgbB, lightOn);
+      Serial.printf("[BTN-1x] Den 3 (GPIO %d) -> %s\n", PIN_LED_3, led3On ? "BAT" : "TAT");
+      if (mqttClient.connected()) publishTelemetry();
     }
   }
 
@@ -1205,9 +1203,10 @@ void updateActuators(unsigned long now) {
   intrusionAlarm = armed && pirMotion;
 
   if (hotelMode && !cardPresent && roomState == "vacant") {
-    // Phong trong (chua co the) -> ngat toan bo tai (Relay + RGB)
+    // Phong trong (chua co the) -> tat sạch cả 3 bóng LED
     relayOn = false;
     lightOn = false;
+    led3On = false;
     armed = false;
     autoReason = "PHONG_TRONG";
   } else if (currentMode == "auto") {
@@ -1222,21 +1221,26 @@ void updateActuators(unsigned long now) {
       autoReason = "OFF";
     }
     relayOn = manualRelay || overheatAlarm || (hotelMode && cardPresent);
+    led3On = manualLed3 || (hotelMode && cardPresent);
   } else {
     autoReason = "MANUAL";
     relayOn = manualRelay || overheatAlarm;
+    led3On = manualLed3;
   }
-  applyRelay(relayOn);
 
-  // Dieu khien LED don sac (GPIO 7) thay cho den RGB: sang khi bat Den (lightOn) HOAC Den phu (relayOn)
+  // Dieu khien 3 bong LED don sac (GPIO 7, 6, 39)
   if (overheatAlarm || intrusionAlarm) {
     if (now - lastLedToggleAt >= 200) {
       lastLedToggleAt = now;
       statusLedState = !statusLedState;
     }
-    digitalWrite(PIN_LED_ROOM, statusLedState ? HIGH : LOW);
+    digitalWrite(PIN_LED_1, statusLedState ? HIGH : LOW);
+    digitalWrite(PIN_LED_2, statusLedState ? HIGH : LOW);
+    digitalWrite(PIN_LED_3, statusLedState ? HIGH : LOW);
   } else {
-    digitalWrite(PIN_LED_ROOM, (lightOn || relayOn) ? HIGH : LOW);
+    digitalWrite(PIN_LED_1, lightOn ? HIGH : LOW);
+    digitalWrite(PIN_LED_2, relayOn ? HIGH : LOW);
+    digitalWrite(PIN_LED_3, led3On ? HIGH : LOW);
   }
 
   // Dieu khien Active Buzzer (khong chan - millis())
@@ -1282,6 +1286,7 @@ void publishTelemetry() {
   doc["pir_stuck"]   = pirStuck;
   doc["light_on"]    = lightOn;
   doc["relay_on"]    = relayOn;
+  doc["led3_on"]     = led3On;
   doc["hotel_mode"]  = hotelMode;
   doc["room_state"]  = roomState;
   doc["rfid_ok"]     = rfidOk;
@@ -1360,10 +1365,19 @@ void handleMqttMsg(char* topic, byte* payload, unsigned int length) {
   if (doc["relay_on"].is<bool>()) {
     if (!isRoomUnlocked()) {
       manualRelay = false;
-      denyLockedAction("APP_RELAY");
+      denyLockedAction("APP_LED2");
     } else {
       manualRelay = doc["relay_on"].as<bool>();
       relayOn = manualRelay;
+    }
+  }
+  if (doc["led3_on"].is<bool>()) {
+    if (!isRoomUnlocked()) {
+      manualLed3 = false;
+      denyLockedAction("APP_LED3");
+    } else {
+      manualLed3 = doc["led3_on"].as<bool>();
+      led3On = manualLed3;
     }
   }
   if (doc["hotel_mode"].is<bool>()) {
@@ -1492,8 +1506,12 @@ void setup() {
   delay(800);
 
   pinMode(PIN_LED_STATUS, OUTPUT);
-  pinMode(PIN_LED_ROOM, OUTPUT);
-  applyRelay(false);
+  pinMode(PIN_LED_1, OUTPUT);
+  pinMode(PIN_LED_2, OUTPUT);
+  pinMode(PIN_LED_3, OUTPUT);
+  digitalWrite(PIN_LED_1, LOW);
+  digitalWrite(PIN_LED_2, LOW);
+  digitalWrite(PIN_LED_3, LOW);
   pinMode(PIN_BUZZER, OUTPUT);
   setBuzzerPin(false);
   pinMode(PIN_BUTTON, INPUT_PULLUP);
@@ -1507,12 +1525,12 @@ void setup() {
   ledcAttach(PIN_RGB_G, 5000, 8);
   ledcAttach(PIN_RGB_B, 5000, 8);
 
-  // Bip nhanh 3 lan + chop xanh duong moi khi bam nut RST / khoi dong lai
+  // Bip nhanh 3 lan + nhay ca 3 den (GPIO 7, 6, 39) de test bong ngay khi khoi dong!
   for (int i = 0; i < 3; i++) {
-    applyRgb(true, 0, 180, 255);
+    digitalWrite(PIN_LED_1, HIGH); digitalWrite(PIN_LED_2, HIGH); digitalWrite(PIN_LED_3, HIGH);
     setBuzzerPin(true);
     delay(70);
-    applyRgb(false, 0, 0, 0);
+    digitalWrite(PIN_LED_1, LOW); digitalWrite(PIN_LED_2, LOW); digitalWrite(PIN_LED_3, LOW);
     setBuzzerPin(false);
     delay(70);
   }

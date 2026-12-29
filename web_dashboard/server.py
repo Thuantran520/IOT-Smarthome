@@ -60,6 +60,7 @@ state = {
     "pir_stuck": False,
     "light_on": False,
     "relay_on": False,
+    "led3_on": False,
     "hotel_mode": False,
     "room_state": "vacant",
     "rfid_ok": False,
@@ -403,7 +404,7 @@ def validate_cmd(cmd: object) -> tuple[dict | None, str]:
             if v not in ("auto", "manual"):
                 return None, "invalid mode"
             clean[k] = v
-        elif k in ("armed", "light_on", "relay_on", "hotel_mode", "rfid_learn", "rfid_clear", "buzzer", "sched_enabled", "auto_need_pir"):
+        elif k in ("armed", "light_on", "relay_on", "led3_on", "hotel_mode", "rfid_learn", "rfid_clear", "buzzer", "sched_enabled", "auto_need_pir"):
             if not isinstance(v, bool):
                 return None, f"{k} must be bool"
             clean[k] = v
@@ -533,7 +534,7 @@ def start_mqtt():
             for k in (
                 "mode", "armed", "temp_c", "hum_pct", "dht_ok", "ldr_raw", "ldr_pct",
                 "is_dark", "pir_motion", "pir_state", "pir_stuck", "light_on",
-                "relay_on", "hotel_mode", "room_state", "rfid_ok", "rfid_learn",
+                "relay_on", "led3_on", "hotel_mode", "room_state", "rfid_ok", "rfid_learn",
                 "card_present", "grace_s", "rfid_uid", "rfid_event",
                 "r", "g", "b", "buzzer", "alarm_heat", "alarm_pir",
                 "time_str", "night_sched", "auto_reason",

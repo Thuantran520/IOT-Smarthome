@@ -15,9 +15,12 @@ constexpr int PIN_BUTTON      = 5;   // Nut chinh (1x mau, 2x tat coi, 3x IP, 3s
 constexpr int PIN_BTN_LIGHT   = 14;  // Cong tac Den phong RGB (can dat the RFID de bat!)
 constexpr int PIN_BTN_RELAY   = 38;  // Cong tac Quat/Tai Relay (can dat the RFID de bat!)
 
-// Co cau chap hanh
-constexpr int PIN_LED_ROOM    = 7;   // LED don sac (+ 220Ohm) bao nguon phong / den phu (can dat the RFID)
-constexpr int PIN_RGB_R       = 15;  // RGB LED kenh Do (PWM)
+// Co cau chap hanh (3 bong LED don sac + tro 220Ohm)
+constexpr int PIN_LED_1       = 7;   // Den 1: Den phong chinh (Nut GPIO 14 / AUTO / Web)
+constexpr int PIN_LED_2       = 6;   // Den 2: Den phu / ban (Nut GPIO 38 / Web)
+constexpr int PIN_LED_3       = 39;  // Den 3: Den hanh lang / ngu (Nut GPIO 5 / Web)
+constexpr int PIN_LED_ROOM    = PIN_LED_1;
+constexpr int PIN_RGB_R       = 15;  // RGB LED kenh Do (du phong)
 constexpr int PIN_RGB_G       = 16;  // RGB LED kenh Xanh la (PWM)
 constexpr int PIN_RGB_B       = 17;  // RGB LED kenh Xanh duong (PWM)
 constexpr int PIN_BUZZER      = 18;  // Active Buzzer

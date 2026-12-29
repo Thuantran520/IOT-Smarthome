@@ -235,7 +235,15 @@
     <div class="grid-2">
       <button class="tile" id="tileLight" onclick="toggleLight()">
         <span class="tile-icon">&#128161;</span>
-        <div><div class="tile-name">Đèn phòng RGB</div><div class="tile-state" id="tileLightSt">Đang tắt</div></div>
+        <div><div class="tile-name">Đèn 1 (GPIO 7)</div><div class="tile-state" id="tileLightSt">Đang tắt</div></div>
+      </button>
+      <button class="tile" id="tileRelay" onclick="toggleRelay()">
+        <span class="tile-icon">&#128161;</span>
+        <div><div class="tile-name">Đèn 2 (GPIO 6)</div><div class="tile-state" id="tileRelaySt">Đang tắt</div></div>
+      </button>
+      <button class="tile" id="tileLed3" onclick="toggleLed3()">
+        <span class="tile-icon">&#128161;</span>
+        <div><div class="tile-name">Đèn 3 (GPIO 39)</div><div class="tile-state" id="tileLed3St">Đang tắt</div></div>
       </button>
       <button class="tile" id="tileMode" onclick="toggleMode()">
         <span class="tile-icon">&#9881;&#65039;</span>
@@ -248,10 +256,6 @@
       <button class="tile" id="tileBuz" onclick="toggleBuzzer()">
         <span class="tile-icon">&#128276;</span>
         <div><div class="tile-name">Còi báo động</div><div class="tile-state" id="tileBuzSt">Tắt</div></div>
-      </button>
-      <button class="tile" id="tileRelay" onclick="toggleRelay()">
-        <span class="tile-icon">&#128161;</span>
-        <div><div class="tile-name">Đèn phụ (LED đơn)</div><div class="tile-state" id="tileRelaySt">Đang tắt</div></div>
       </button>
       <button class="tile" id="tileHotel" onclick="toggleHotel()">
         <span class="tile-icon">&#128179;</span>
@@ -516,7 +520,14 @@ function toggleRelay() {
   const next = !curState.relay_on;
   curState.relay_on = next;
   lockOptimistic(["relay_on"]);
-  sendCmd({ relay_on: next }, next ? "Bật Đèn phụ (LED đơn)" : "Tắt Đèn phụ (LED đơn)");
+  sendCmd({ relay_on: next }, next ? "Bật Đèn 2 (GPIO 6)" : "Tắt Đèn 2 (GPIO 6)");
+  applyState(curState, true);
+}
+function toggleLed3() {
+  const next = !curState.led3_on;
+  curState.led3_on = next;
+  lockOptimistic(["led3_on"]);
+  sendCmd({ led3_on: next }, next ? "Bật Đèn 3 (GPIO 39)" : "Tắt Đèn 3 (GPIO 39)");
   applyState(curState, true);
 }
 function toggleHotel() {
@@ -628,6 +639,10 @@ function applyState(s, fromOptimistic = false) {
   tr.className = "tile" + (s.relay_on ? " on-amber" : "");
   setText("tileRelaySt", s.relay_on ? "Đang bật" : "Đang tắt");
 
+  const t3 = document.getElementById("tileLed3");
+  t3.className = "tile" + (s.led3_on ? " on-amber" : "");
+  setText("tileLed3St", s.led3_on ? "Đang bật" : "Đang tắt");
+
   const locked = s.hotel_mode && !s.card_present;
   const th = document.getElementById("tileHotel");
   th.className = "tile" + (s.hotel_mode ? " on-green" : "");
@@ -636,6 +651,7 @@ function applyState(s, fromOptimistic = false) {
   if (locked) {
     setText("tileLightSt", "🔒 Cần đặt thẻ RFID");
     setText("tileRelaySt", "🔒 Cần đặt thẻ RFID");
+    setText("tileLed3St", "🔒 Cần đặt thẻ RFID");
   }
   setText("rfidStatus", s.rfid_ok
     ? `RC522: Sẵn sàng • ${s.rfid_learn ? "ĐANG CHỜ QUẸT THẺ MỚI..." : rLabel}${s.rfid_uid ? " • UID: " + s.rfid_uid : ""}`
