@@ -55,7 +55,7 @@ constexpr int   LDR_BRIGHT_OFF_PCT = 50;     // Tat den RGB khi troi sang (> 50%
 constexpr unsigned long LIGHT_HOLD_MS = 8000; // Giu den sang 8s sau lan PIR cuoi
 
 // Bo loc chong nhieu PIR & chong doi nut nhan
-constexpr unsigned long BTN_DEBOUNCE_MS   = 25;  // 25ms phan hoi nhay van chong doi tot
+constexpr unsigned long BTN_DEBOUNCE_MS   = 15;  // 15ms phan hoi tuc thi van chong doi tot
 constexpr unsigned long PIR_WARMUP_MS     = 10000;
 constexpr unsigned long PIR_CONFIRM_MS    = 600;
 constexpr unsigned long PIR_RELEASE_MS    = 1200;

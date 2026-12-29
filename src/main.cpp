@@ -1039,19 +1039,46 @@ void updateButton(unsigned long now) {
         }
         return;
       } else if (!btnHoldTriggered) {
-        // Nhan ngan -> dem so lan click (1-click / 2-click / 3-click)
+        // Nhan ngan -> phan hoi tuc thi (0ms cho!) cho 1-click, van ho tro 2-click / 3-click trong 250ms
+        if (now - btnLastClickAt > 250) btnClickCount = 0;
         btnClickCount++;
         btnLastClickAt = now;
-        if (btnClickCount >= 3) {
+
+        if (btnClickCount == 1) {
+          if (!isRoomUnlocked()) {
+            denyLockedAction("BTN_MAIN_1X");
+          } else {
+            manualLed3 = !manualLed3;
+            led3On = manualLed3;
+            digitalWrite(PIN_LED_3, led3On ? HIGH : LOW);
+            triggerShortBeep(45);
+            Serial.printf("[BTN-1x] Den 3 (GPIO %d) -> %s\n", PIN_LED_3, led3On ? "BAT" : "TAT");
+            if (mqttClient.connected()) publishTelemetry();
+          }
+        } else if (btnClickCount == 2) {
+          // Hoan tac lan 1 neu vua dao Den 3, thuc hien 2-click (ARMED/Buzzer)
+          if (isRoomUnlocked()) {
+            manualLed3 = !manualLed3;
+            led3On = manualLed3;
+            digitalWrite(PIN_LED_3, led3On ? HIGH : LOW);
+          }
+          if (manualBuzzer || intrusionAlarm) {
+            manualBuzzer = false;
+            armed = false;
+            triggerShortBeep(90);
+            Serial.println("[BTN-2x] Da tat coi bao dong & tam tat ARMED!");
+          } else {
+            armed = !armed;
+            triggerShortBeep(90);
+            Serial.printf("[BTN-2x] Chuyen trang thai Chong trom: ARMED=%d\n", armed);
+          }
+          lcdScrollIdx = 0;
+          if (mqttClient.connected()) publishTelemetry();
+        } else if (btnClickCount >= 3) {
           btnClickCount = 0;
           showNetInfoUntil = now + 6000; // Hien IP remote tren LCD trong 6 giay
           lastLcdUpdateAt = 0;
-          for (int i = 0; i < 3; i++) {
-            setBuzzerPin(true);
-            delay(55);
-            setBuzzerPin(false);
-            if (i < 2) delay(55);
-          }
+          triggerShortBeep(120);
           if (WiFi.status() == WL_CONNECTED) {
             Serial.printf("[BTN-3x] WiFi='%s' | ESP-IP=%s | Web/MQTT=http://%s:8080 | RSSI=%ld dBm\n",
                           wifiSsid.c_str(), WiFi.localIP().toString().c_str(), mqttHost.c_str(), (long)WiFi.RSSI());
@@ -1061,38 +1088,6 @@ void updateButton(unsigned long now) {
           }
         }
       }
-    }
-  }
-
-  // Xu ly 1-click & 2-click sau khi het cua so cho nhan lien tiep (280ms)
-  if (btnClickCount > 0 && btnStableState == HIGH && (now - btnLastClickAt >= 280)) {
-    uint8_t clicks = btnClickCount;
-    btnClickCount = 0;
-    if (clicks == 2) {
-      // 2 lan nhan nhanh: Tat coi khan cap / Bat-Tat chong trom (ARMED)
-      if (manualBuzzer || intrusionAlarm) {
-        manualBuzzer = false;
-        armed = false;
-        triggerShortBeep(100);
-        Serial.println("[BTN-2x] Da tat coi bao dong & tam tat ARMED!");
-      } else {
-        armed = !armed;
-        setBuzzerPin(true); delay(60); setBuzzerPin(false); delay(60);
-        setBuzzerPin(true); delay(60); setBuzzerPin(false);
-        Serial.printf("[BTN-2x] Chuyen trang thai Chong trom: ARMED=%d\n", armed);
-      }
-      lcdScrollIdx = 0;
-    } else if (clicks == 1) {
-      if (!isRoomUnlocked()) {
-        denyLockedAction("BTN_MAIN_1X");
-        return;
-      }
-      // Nhan 1 lan nut chinh GPIO 5: bat/tat Den 3 (GPIO 39) hoac chuyen AUTO
-      manualLed3 = !manualLed3;
-      led3On = manualLed3;
-      triggerShortBeep(60);
-      Serial.printf("[BTN-1x] Den 3 (GPIO %d) -> %s\n", PIN_LED_3, led3On ? "BAT" : "TAT");
-      if (mqttClient.connected()) publishTelemetry();
     }
   }
 
@@ -1124,8 +1119,9 @@ void updateButton(unsigned long now) {
       } else {
         currentMode = "manual";
         lightOn = !lightOn;
-        triggerShortBeep(55);
-        Serial.printf("[BTN-LIGHT] Den phong RGB -> %s\n", lightOn ? "BAT" : "TAT");
+        digitalWrite(PIN_LED_1, lightOn ? HIGH : LOW);
+        triggerShortBeep(45);
+        Serial.printf("[BTN-LIGHT] Den 1 (GPIO %d) -> %s\n", PIN_LED_1, lightOn ? "BAT" : "TAT");
         if (mqttClient.connected()) publishTelemetry();
       }
     }
@@ -1142,9 +1138,9 @@ void updateButton(unsigned long now) {
       } else {
         manualRelay = !manualRelay;
         relayOn = manualRelay;
-        applyRelay(relayOn);
-        triggerShortBeep(55);
-        Serial.printf("[BTN-RELAY] Quat/Tai Relay -> %s\n", relayOn ? "BAT" : "TAT");
+        digitalWrite(PIN_LED_2, relayOn ? HIGH : LOW);
+        triggerShortBeep(45);
+        Serial.printf("[BTN-RELAY] Den 2 (GPIO %d) -> %s\n", PIN_LED_2, relayOn ? "BAT" : "TAT");
         if (mqttClient.connected()) publishTelemetry();
       }
     }
@@ -1161,19 +1157,27 @@ void updateTimeSchedule() {
     timeStr = buf;
     hasTime = true;
   } else {
-    struct tm ti;
-    if (getLocalTime(&ti, 5)) {
-      ntpSynced = true;
-      curHour = ti.tm_hour;
-      curMin = ti.tm_min;
-      char buf[8];
-      snprintf(buf, sizeof(buf), "%02d:%02d", curHour, curMin);
-      timeStr = buf;
-      hasTime = true;
-    } else {
-      ntpSynced = false;
-      timeStr = "--:--";
+    static unsigned long lastNtpCheckAt = 0;
+    static bool lastHasTime = false;
+    unsigned long now = millis();
+    if (now - lastNtpCheckAt >= 1000) {
+      lastNtpCheckAt = now;
+      struct tm ti;
+      if (getLocalTime(&ti, 0)) {
+        ntpSynced = true;
+        curHour = ti.tm_hour;
+        curMin = ti.tm_min;
+        char buf[8];
+        snprintf(buf, sizeof(buf), "%02d:%02d", curHour, curMin);
+        timeStr = buf;
+        lastHasTime = true;
+      } else {
+        ntpSynced = false;
+        timeStr = "--:--";
+        lastHasTime = false;
+      }
     }
+    hasTime = lastHasTime;
   }
 
   if (!hasTime || !schedEnabled) {
@@ -1215,8 +1219,8 @@ void updateActuators(unsigned long now) {
       lightOn = false;
       autoReason = "OFF";
     }
-    relayOn = manualRelay || overheatAlarm || (hotelMode && cardPresent);
-    led3On = manualLed3 || (hotelMode && cardPresent);
+    relayOn = manualRelay || overheatAlarm;
+    led3On = manualLed3;
   } else {
     autoReason = "MANUAL";
     relayOn = manualRelay || overheatAlarm;
@@ -1551,6 +1555,7 @@ void setup() {
 
   mqttClient.setServer(mqttHost.c_str(), MQTT_PORT);
   mqttClient.setBufferSize(768); // Du cho JSON telemetry + Hotel Keycard RFID + hieu chuan LDR
+  mqttClient.setSocketTimeout(1);
   mqttClient.setCallback(handleMqttMsg);
 
   Serial.printf("[BOOT] Smart Home san sang! MQTT=%s:%d | Lenh: 'wifi', 'scanmqtt', 'mqtt <IP>', 'info', 'beep'\n",
