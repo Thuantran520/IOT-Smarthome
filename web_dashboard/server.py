@@ -500,7 +500,7 @@ def fetch_history(limit: int = 40) -> list[dict]:
 def broadcast_sse(log_msg: str | None = None, force: bool = False):
     global last_sse_emit
     now = time.time()
-    if not force and log_msg is None and (now - last_sse_emit < 0.25):
+    if not force and log_msg is None and (now - last_sse_emit < 0.08):
         return
     last_sse_emit = now
     with state_lock:

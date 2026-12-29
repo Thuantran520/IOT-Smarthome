@@ -84,6 +84,7 @@ unsigned long graceStartedAt  = 0;
 unsigned long deniedUntil     = 0;
 unsigned long lastRfidReadAt  = 0;
 unsigned long lastEventSentAt = 0;
+unsigned long lockFlashUntil  = 0;
 bool    overheatAlarm = false; // Trang thai co hysteresis cho DHT11
 bool    intrusionAlarm = false;
 bool    buzzerOn      = false;
@@ -200,7 +201,7 @@ void publishTelemetry();
 
 void updateRfid(unsigned long now) {
   if (!rfidOk) return;
-  if (now - lastRfidReadAt < 180) return;
+  if (now - lastRfidReadAt < 100) return;
   lastRfidReadAt = now;
 
   // Kiem tra co the dang dat tren RC522 khong (ke ca the van giu yen)
@@ -264,19 +265,17 @@ void updateRfid(unsigned long now) {
         }
       }
     } else if (now >= deniedUntil) {
-      deniedUntil = now + 2500;
+      deniedUntil = now + 2000;
       rfidEvent = "denied";
       lastEventSentAt = now;
-      for (int i = 0; i < 3; i++) {
-        applyRgb(true, 255, 0, 0); setBuzzerPin(true); delay(55);
-        applyRgb(false, 0, 0, 0); setBuzzerPin(false); if (i < 2) delay(55);
-      }
+      triggerShortBeep(180);
+      lockFlashUntil = now + 1000;
       Serial.printf("[HOTEL] TU CHOI THE LA: %s -> KHONG CAP DIEN!\n", uid.c_str());
       if (mqttClient.connected()) publishTelemetry();
     }
   } else {
     // Khong thay the -> xu ly rut the dem nguoc 10 giay (Grace Period)
-    if (hotelMode && cardPresent && (now - lastCardSeenAt >= 1500)) {
+    if (hotelMode && cardPresent && (now - lastCardSeenAt >= 800)) {
       if (graceStartedAt == 0) {
         graceStartedAt = now;
         roomState = "grace";
@@ -360,20 +359,16 @@ unsigned long btnLightChangedAt = 0;
 bool btnRelayLastRaw       = HIGH;
 bool btnRelayStable        = HIGH;
 unsigned long btnRelayChangedAt = 0;
-unsigned long lockFlashUntil    = 0;
 
 bool isRoomUnlocked() {
   return !hotelMode || cardPresent;
 }
 
 void denyLockedAction(const char* src) {
-  lockFlashUntil = millis() + 1200;
+  lockFlashUntil = millis() + 1000;
   rfidEvent = "locked";
   lastEventSentAt = millis();
-  for (int i = 0; i < 2; i++) {
-    applyRgb(true, 255, 0, 0); setBuzzerPin(true); delay(50);
-    applyRgb(false, 0, 0, 0); setBuzzerPin(false); if (i < 1) delay(50);
-  }
+  triggerShortBeep(120); // Non-blocking, khong delay() trong loop()!
   Serial.printf("[LOCK] Tu choi thao tac (%s) vi CHUA DAT THE RFID!\n", src);
   if (mqttClient.connected()) publishTelemetry();
 }
@@ -1069,8 +1064,8 @@ void updateButton(unsigned long now) {
     }
   }
 
-  // Xu ly 1-click & 2-click sau khi het cua so cho nhan lien tiep (380ms)
-  if (btnClickCount > 0 && btnStableState == HIGH && (now - btnLastClickAt >= 380)) {
+  // Xu ly 1-click & 2-click sau khi het cua so cho nhan lien tiep (280ms)
+  if (btnClickCount > 0 && btnStableState == HIGH && (now - btnLastClickAt >= 280)) {
     uint8_t clicks = btnClickCount;
     btnClickCount = 0;
     if (clicks == 2) {

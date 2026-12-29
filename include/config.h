@@ -55,8 +55,8 @@ constexpr int   LDR_BRIGHT_OFF_PCT = 50;     // Tat den RGB khi troi sang (> 50%
 constexpr unsigned long LIGHT_HOLD_MS = 8000; // Giu den sang 8s sau lan PIR cuoi
 
 // Bo loc chong nhieu PIR & chong doi nut nhan
-constexpr unsigned long BTN_DEBOUNCE_MS   = 50;
-constexpr unsigned long PIR_WARMUP_MS     = 10000; // 10s on dinh cam bien PIR sau boot
+constexpr unsigned long BTN_DEBOUNCE_MS   = 25;  // 25ms phan hoi nhay van chong doi tot
+constexpr unsigned long PIR_WARMUP_MS     = 10000;
 constexpr unsigned long PIR_CONFIRM_MS    = 600;
 constexpr unsigned long PIR_RELEASE_MS    = 1200;
 constexpr unsigned long PIR_STUCK_MAX_MS  = 30000;
@@ -65,10 +65,10 @@ constexpr unsigned long PIR_STUCK_MAX_MS  = 30000;
 constexpr unsigned long WIFI_RETRY_MS     = 10000;
 constexpr unsigned long MQTT_RETRY_MS     = 3000;
 constexpr unsigned long DHT_READ_MS       = 2500; // 2.5s giam tu nong DHT11 & giam loi doc khi Wi-Fi ban
-constexpr unsigned long LDR_READ_MS       = 250;
+constexpr unsigned long LDR_READ_MS       = 200;
 constexpr unsigned long PIR_READ_MS       = 100;
-constexpr unsigned long LCD_UPDATE_MS     = 500;
-constexpr unsigned long TELEMETRY_MS      = 2000;
+constexpr unsigned long LCD_UPDATE_MS     = 400;
+constexpr unsigned long TELEMETRY_MS      = 1500;
 
 // MQTT Topics (Smart Home)
 constexpr const char* TOPIC_CMD       = "nhom_iot/smarthome/cmd";

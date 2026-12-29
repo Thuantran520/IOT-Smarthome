@@ -8,12 +8,12 @@ Mở trực tiếp [web_dashboard/wiring_breadboard.html](web_dashboard/wiring_b
 
 | Linh kiện | Chân nối | GPIO / Nguồn ESP32-S3 |
 |---|---|---|
+| **RC522 RFID** *(thẻ từ khách sạn)* | `SDA/SCK/MOSI/MISO/RST` | `GPIO 10 / 12 / 11 / 13 / 21` (`3V3`, `GND`) |
 | **DHT11** *(nhiệt độ, độ ẩm)* | `DATA` | `GPIO 4` (`3V3`, `GND`) |
-| **LDR 5528** *(ánh sáng + trở `10kΩ`)* | `node` | `GPIO 1` (`ADC1_CH0`) |
-| **PIR HW-416A** *(chuyển động)* | `OUT` | `GPIO 14` (`3V3`, `GND`) |
-| **RGB LED Module** | `R / G / B` | `GPIO 15 / 16 / 17` (PWM) |
+| **LDR 5528** *(ánh sáng + trở `1kΩ/10kΩ`)* | `node` | `GPIO 1` (`ADC1_CH0`) |
+| **3 Đèn LED đơn sắc** *(+ trở `220Ω`)* | `Đèn 1 / Đèn 2 / Đèn 3` | `GPIO 7 / 6 / 39` (`GND`) |
 | **Active Buzzer** | `+` | `GPIO 18` |
-| **Button tại chỗ** *(chống dội `debounce`)* | 2 góc chéo | `GPIO 5` (`INPUT_PULLUP`, `GND`) |
+| **3 Nút nhấn tại chỗ** *(debounce `25ms`)* | `Chính / Đèn 1 / Đèn 2` | `GPIO 5 / 14 / 38` (`INPUT_PULLUP`, `GND`) |
 | **LCD 1602 I2C** | `SDA / SCL` | `GPIO 8 / 9` *(nguồn `5V` ngoài chung `GND`)* |
 
 > **Lưu ý:** Board `YD-ESP32-S3-N16R8` tránh các chân `35–37` (Octal PSRAM), `19–20` (USB CDC) và `0/3/45/46` (strapping).
