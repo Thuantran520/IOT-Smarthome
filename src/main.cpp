@@ -1009,13 +1009,24 @@ void factoryResetAndRestart() {
   prefs.begin("sched-cfg", false);
   prefs.clear();
   prefs.end();
+  if (lcdOk && lcd) {
+    lcd->clear();
+    lcd->setCursor(0, 0);
+    lcd->print("FACTORY RESET!");
+    lcd->setCursor(0, 1);
+    lcd->print("Dang khoi dong..");
+  }
   for (int i = 0; i < 3; i++) {
-    applyRgb(true, 255, 0, 0);
+    digitalWrite(PIN_LED_1, HIGH);
+    digitalWrite(PIN_LED_2, HIGH);
+    digitalWrite(PIN_LED_3, HIGH);
     setBuzzerPin(true);
-    delay(70);
-    applyRgb(false, 0, 0, 0);
+    delay(90);
+    digitalWrite(PIN_LED_1, LOW);
+    digitalWrite(PIN_LED_2, LOW);
+    digitalWrite(PIN_LED_3, LOW);
     setBuzzerPin(false);
-    delay(70);
+    delay(90);
   }
   Serial.println("[RESET] Da reset ve mac dinh! Khoi dong lai...");
   delay(200);
@@ -1029,7 +1040,8 @@ void updateButton(unsigned long now) {
     btnChangedAt = now;
   }
 
-  if ((now - btnChangedAt >= BTN_DEBOUNCE_MS) && (raw != btnStableState)) {
+  unsigned long reqDebounce = (btnStableState == LOW && (now - btnHoldStartAt >= 500)) ? 60 : BTN_DEBOUNCE_MS;
+  if ((now - btnChangedAt >= reqDebounce) && (raw != btnStableState)) {
     btnStableState = raw;
     if (btnStableState == LOW) {
       btnHoldStartAt = now;
@@ -1112,12 +1124,17 @@ void updateButton(unsigned long now) {
       btnPortalWarned = true;
       btnHoldTriggered = true;
       triggerShortBeep(90);
-      applyRgb(true, 0, 120, 255); // Bao hieu xanh duong: tha tay de mo/thoat Setup Portal
+      if (lcdOk && lcd) {
+        lcd->clear();
+        lcd->setCursor(0, 0);
+        lcd->print("THA: SETUP WIFI");
+        lcd->setCursor(0, 1);
+        lcd->print("GIU 7s: RESET!");
+      }
       Serial.println("[BTN] Moc 3s: THA TAY de mo/thoat SmartHome-Setup | GIU THEM toi 7s de Factory Reset!");
     }
     if (holdMs >= 7000 && !btnResetWarned) {
       btnResetWarned = true;
-      applyRgb(true, 255, 0, 0); // Bao hieu do: Factory Reset
       factoryResetAndRestart();
     }
   }
