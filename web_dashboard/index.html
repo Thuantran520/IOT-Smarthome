@@ -6,11 +6,11 @@
   <meta name="theme-color" content="#ffffff" />
   <meta name="apple-mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-status-bar-style" content="default" />
-  <meta name="apple-mobile-web-app-title" content="SmartHome" />
+  <meta name="apple-mobile-web-app-title" content="SmartHotel IoT" />
   <link rel="manifest" href="/manifest.json" />
   <link rel="icon" type="image/svg+xml" href="/icon.svg" />
   <link rel="apple-touch-icon" href="/icon.svg" />
-  <title>SmartHome — ESP32-S3</title>
+  <title>SmartHotel IoT — ESP32-S3</title>
   <style>
     :root {
       --bg: #ffffff;
@@ -191,8 +191,8 @@
 <div class="app">
   <header class="topbar">
     <div class="brand">
-      <h1>SmartHome</h1>
-      <span id="subMeta">ESP32-S3 &bull; --:-- &bull; RSSI -- dBm</span>
+      <h1>SmartHotel IoT — Quản lý Phòng Thông minh</h1>
+      <span id="subMeta">ESP32-S3 • Nhóm 4T (076275) • --:-- • RSSI -- dBm</span>
     </div>
     <div class="status-chip" id="connChip"><span class="dot"></span><span id="connTxt">Offline</span></div>
   </header>
@@ -260,6 +260,19 @@
     <div class="btn-row" style="margin-top:12px;">
       <button class="btn primary" onclick="setAllLights(true)">&#9728;&#65039; Bật cả 3 đèn</button>
       <button class="btn" onclick="setAllLights(false)">&#127769; Tắt cả 3 đèn</button>
+    </div>
+
+    <div class="sec-title">Kịch bản Demo nhanh (Thuyết trình máy chiếu)</div>
+    <div class="card">
+      <div class="btn-row" style="grid-template-columns:repeat(3,1fr);">
+        <button class="btn primary" onclick="runDemo('checkin')">&#127976; Demo Check-in</button>
+        <button class="btn" onclick="runDemo('checkout')">&#128682; Demo Check-out</button>
+        <button class="btn" style="color:#dc2626;" onclick="runDemo('denied')">&#128683; Demo Thẻ lạ</button>
+      </div>
+      <div class="btn-row">
+        <button class="btn" onclick="sendCmd({mode:'auto',sim_hour:18}, 'Demo 18:30 (AUTO trời tối)')">&#127747; Demo 18:30 (AUTO)</button>
+        <button class="btn" onclick="sendCmd({sim_hour:-1}, 'Khôi phục giờ thật NTP')">&#128338; Về giờ thật NTP</button>
+      </div>
     </div>
 
     <div class="sec-title">Quản lý thẻ từ RFID (RC522) &amp; Lịch sử Ra/Vào</div>
@@ -659,6 +672,19 @@ function deleteRfidCard(uid) {
   }).catch(() => {});
 }
 
+function runDemo(action) {
+  fetch("/api/demo", {
+    method: "POST",
+    headers: getAuthHeaders(),
+    body: JSON.stringify({ action }),
+  }).then(r => r.json()).then(d => {
+    if (d.ok) {
+      showToast(d.msg || "Đã chạy kịch bản Demo!");
+      loadRfidLogs();
+    } else showToast(d.error || "Lỗi Demo!");
+  }).catch(() => showToast("Lỗi kết nối server!"));
+}
+
 function exportRfidExcel() {
   showToast("Đang tạo file Excel (.xlsx)...");
   window.location.href = "/api/rfid-export.xlsx";
@@ -752,7 +778,7 @@ function applyState(s, fromOptimistic = false) {
   const cc = document.getElementById("connChip");
   cc.classList.toggle("online", !!s.esp_online);
   setText("connTxt", s.esp_online ? "Online" : "Offline");
-  setText("subMeta", `ESP32-S3 • ${s.time_str || "--:--"}${s.night_sched ? " (Tối)" : ""} • ${s.rssi || 0} dBm`);
+  setText("subMeta", `ESP32-S3 • Nhóm 4T (076275) • ${s.time_str || "--:--"}${s.night_sched ? " (Tối)" : ""} • ${s.rssi || 0} dBm`);
 
   setText("tempVal", s.dht_ok ? `${Number(s.temp_c).toFixed(1)}°` : "ERR");
   setText("dhtSub", s.dht_ok ? (s.alarm_heat ? "Quá nhiệt!" : "DHT11 ổn định") : "Lỗi DHT11");

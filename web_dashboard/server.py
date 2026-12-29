@@ -134,13 +134,13 @@ LAN_IP = get_lan_ip()
 PHONE_URL = f"http://{LAN_IP}:{HTTP_PORT}"
 
 APP_MANIFEST = json.dumps({
-    "name": "Smart Home ESP32-S3",
-    "short_name": "SmartHome",
-    "description": "Bảng điều khiển nhà thông minh ESP32-S3 (076275)",
+    "name": "SmartHotel IoT — ESP32-S3",
+    "short_name": "SmartHotel",
+    "description": "Hệ thống Quản lý & Điều khiển Phòng Khách sạn Thông minh bằng Thẻ từ RFID (076275)",
     "start_url": "/",
     "display": "standalone",
-    "background_color": "#090d16",
-    "theme_color": "#090d16",
+    "background_color": "#ffffff",
+    "theme_color": "#ffffff",
     "icons": [{"src": "/icon.svg", "sizes": "any", "type": "image/svg+xml"}],
 }, ensure_ascii=False).encode("utf-8")
 
@@ -1130,7 +1130,7 @@ class Handler(BaseHTTPRequestHandler):
 
     def do_POST(self):
         client_ip = self.client_address[0] if self.client_address else "unknown"
-        if self.path in ("/api/cmd", "/api/telegram", "/api/rfid-cards"):
+        if self.path in ("/api/cmd", "/api/telegram", "/api/rfid-cards", "/api/demo"):
             if not check_rate_limit(client_ip):
                 log_security_event("rate_limit", client_ip, self.path)
                 self._send_json(429, {"ok": False, "error": "Too many requests"})
@@ -1220,6 +1220,37 @@ class Handler(BaseHTTPRequestHandler):
                         state["rfid_card_name"] = c2
                 broadcast_sse(f"RFID card updated: {uid}", force=True)
                 self._send_json(200, {"ok": True, "cards": list_rfid_cards()})
+            except Exception as exc:
+                self._send_json(400, {"ok": False, "error": str(exc)})
+        elif self.path == "/api/demo":
+            ln = int(self.headers.get("Content-Length", "0"))
+            raw = self.rfile.read(ln) if ln else b"{}"
+            try:
+                body = json.loads(raw.decode("utf-8"))
+                action = str(body.get("action", "")).strip()
+                with state_lock:
+                    snap = dict(state)
+                if action == "checkin":
+                    snap["rfid_uid"] = snap.get("rfid_uid") or "1B066063"
+                    snap["room_state"] = "occupied"
+                    snap["card_present"] = True
+                    log_rfid_event("checkin", snap, "[DEMO] Đặt thẻ Check-in mở khóa phòng")
+                    msg = f"Đã ghi Demo Check-in ({snap['rfid_uid']})"
+                elif action == "checkout":
+                    snap["rfid_uid"] = snap.get("rfid_uid") or "1B066063"
+                    snap["room_state"] = "vacant"
+                    snap["card_present"] = False
+                    log_rfid_event("checkout", snap, "[DEMO] Rút thẻ Check-out ngắt điện phòng")
+                    msg = f"Đã ghi Demo Check-out ({snap['rfid_uid']})"
+                elif action == "denied":
+                    snap["rfid_uid"] = "DEAD1234"
+                    log_rfid_event("denied", snap, "[DEMO] Thẻ lạ DEAD1234 bị từ chối cấp điện")
+                    msg = "Đã ghi Demo Thẻ lạ bị từ chối (DEAD1234)"
+                else:
+                    self._send_json(400, {"ok": False, "error": "Unknown demo action"})
+                    return
+                broadcast_sse(msg, force=True)
+                self._send_json(200, {"ok": True, "msg": msg})
             except Exception as exc:
                 self._send_json(400, {"ok": False, "error": str(exc)})
         else:

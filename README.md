@@ -1,6 +1,6 @@
-# IOT-Smarthome — ESP32-S3 Smart Home & Automation (076275)
+# SmartHotel IoT — Quản lý & Tự động hóa Phòng Khách sạn bằng Thẻ từ RFID (ESP32-S3 • 076275)
 
-Hệ thống **Nhà thông minh (Smart Home / HomeKit-style)** chạy trên **YD-ESP32-S3-N16R8** với cảm biến môi trường, an ninh, điều khiển đa chế độ (`AUTO` / `MANUAL`), lịch trình **NTP (GMT+7)** lưu **Flash NVS**, **Web Dashboard** real-time lưu **SQLite**, và cảnh báo **Telegram Bot**.
+Hệ thống **Quản lý & Điều khiển Phòng Khách sạn Thông minh (SmartHotel IoT)** chạy trên **YD-ESP32-S3-N16R8** với khóa phòng thẻ từ **RC522 RFID**, cảm biến môi trường (`DHT11`, `LDR 5528`), 3 đèn LED độc lập (`GPIO 7/6/39`), điều khiển đa chế độ (`AUTO` chọn 3 đèn theo ngưỡng sáng/lịch **NTP GMT+7** / `MANUAL`), gán **Mã phòng & Tên thẻ**, lịch sử ra/vào **SQLite + xuất Excel (`.xlsx`)**, và cảnh báo **Telegram Bot**.
 
 ## 1. Phần cứng & Sơ đồ chân (`YD-ESP32-S3-N16R8`)
 
@@ -13,7 +13,7 @@ Mở trực tiếp [web_dashboard/wiring_breadboard.html](web_dashboard/wiring_b
 | **LDR 5528** *(ánh sáng + trở `1kΩ/10kΩ`)* | `node` | `GPIO 1` (`ADC1_CH0`) |
 | **3 Đèn LED đơn sắc** *(+ trở `220Ω`)* | `Đèn 1 / Đèn 2 / Đèn 3` | `GPIO 7 / 6 / 39` (`GND`) |
 | **Active Buzzer** | `+` | `GPIO 18` |
-| **3 Nút nhấn tại chỗ** *(debounce `25ms`)* | `Chính / Đèn 1 / Đèn 2` | `GPIO 5 / 14 / 38` (`INPUT_PULLUP`, `GND`) |
+| **3 Nút nhấn tại chỗ** *(debounce `15ms`)* | `Chính / Đèn 1 / Đèn 2` | `GPIO 5 / 14 / 38` (`INPUT_PULLUP`, `GND`) |
 | **LCD 1602 I2C** | `SDA / SCL` | `GPIO 8 / 9` *(nguồn `5V` ngoài chung `GND`)* |
 
 > **Lưu ý:** Board `YD-ESP32-S3-N16R8` tránh các chân `35–37` (Octal PSRAM), `19–20` (USB CDC) và `0/3/45/46` (strapping).
