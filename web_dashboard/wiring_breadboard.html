@@ -223,14 +223,14 @@ const WIRES = [
   { id: "p-gnd", group: "power", from: "ESP32 GND", to: "Rail -GND",  color: "#64748b", note: "Mass chung (thanh xanh trên)" },
   { id: "p-uno-gnd", group: "power", from: "UNO GND", to: "Rail -GND", color: "#475569", note: "Bắt buộc nối chung GND giữa 2 board" },
 
-  // 2. RC522 RFID (3.3V SPI)
-  { id: "rfid-vcc",  group: "rfid", from: "RC522 3.3V", to: "Rail +3.3V",    color: "#ef4444", note: "CHỈ 3.3V — không cắm 5V!" },
-  { id: "rfid-gnd",  group: "rfid", from: "RC522 GND",  to: "Rail -GND",     color: "#64748b", note: "Mass chung" },
-  { id: "rfid-ss",   group: "rfid", from: "RC522 SDA",  to: "ESP32 GPIO 10", color: "#a855f7", note: "SPI Chip Select (SS)" },
-  { id: "rfid-mosi", group: "rfid", from: "RC522 MOSI", to: "ESP32 GPIO 11", color: "#818cf8", note: "SPI MOSI" },
-  { id: "rfid-sck",  group: "rfid", from: "RC522 SCK",  to: "ESP32 GPIO 12", color: "#38bdf8", note: "SPI Clock" },
-  { id: "rfid-miso", group: "rfid", from: "RC522 MISO", to: "ESP32 GPIO 13", color: "#2dd4bf", note: "SPI MISO" },
-  { id: "rfid-rst",  group: "rfid", from: "RC522 RST",  to: "ESP32 GPIO 21", color: "#f472b6", note: "Reset RC522" },
+  // 2. RC522 RFID (3.3V SPI - đúng thứ tự 8 chân in trên mạch thật)
+  { id: "rfid-ss",   group: "rfid", from: "RC522 chân 1 (SDA)",  to: "ESP32 GPIO 10", color: "#a855f7", note: "SPI Chip Select (SS/NSS)" },
+  { id: "rfid-sck",  group: "rfid", from: "RC522 chân 2 (SCK)",  to: "ESP32 GPIO 12", color: "#38bdf8", note: "SPI Clock" },
+  { id: "rfid-mosi", group: "rfid", from: "RC522 chân 3 (MOSI)", to: "ESP32 GPIO 11", color: "#818cf8", note: "SPI MOSI" },
+  { id: "rfid-miso", group: "rfid", from: "RC522 chân 4 (MISO)", to: "ESP32 GPIO 13", color: "#2dd4bf", note: "SPI MISO" },
+  { id: "rfid-gnd",  group: "rfid", from: "RC522 chân 6 (GND)",  to: "Rail -GND",     color: "#64748b", note: "Chân 5 (IRQ) bỏ trống!" },
+  { id: "rfid-rst",  group: "rfid", from: "RC522 chân 7 (RST)",  to: "ESP32 GPIO 21", color: "#f472b6", note: "Reset RC522" },
+  { id: "rfid-vcc",  group: "rfid", from: "RC522 chân 8 (3.3V)", to: "Rail +3.3V",    color: "#ef4444", note: "CHỈ 3.3V — không cắm 5V!" },
 
   // 3. DHT11
   { id: "dht-vcc",  group: "dht", from: "DHT11 VCC",  to: "Rail +3.3V",   color: "#ef4444", note: "Thanh đỏ (+3.3V)" },
@@ -312,19 +312,20 @@ function renderSVG() {
     { l: "DAT", x: 84, id: "dht-data", c: "#38bdf8" },
     { l: "GND", x: 120, id: "dht-gnd", c: "#64748b" },
   ]);
-  drawModule(svg, 158, 20, 130, 88, "#2e240e", "#facc15", "LDR 5528", "+ Trở 1kΩ", [
-    { l: "3V3", x: 186, id: "ldr-top", c: "#ef4444" },
-    { l: "NOD", x: 223, id: "ldr-sig", c: "#facc15" },
-    { l: "1k→G", x: 260, id: "ldr-r", c: "#a16207" },
+  drawModule(svg, 158, 20, 130, 88, "#2e240e", "#facc15", "LDR 5528 (2 chân)", "Chân 2 chung trở + GP1", [
+    { l: "C1→3V", x: 186, id: "ldr-top", c: "#ef4444" },
+    { l: "C2+R",  x: 223, id: "ldr-sig", c: "#facc15" },
+    { l: "R→GND", x: 260, id: "ldr-r", c: "#a16207" },
   ]);
-  drawModule(svg, 302, 20, 224, 88, "#26163a", "#a855f7", "RC522 RFID (3.3V!)", "Ổ thẻ từ khách sạn (SPI)", [
-    { l: "3V3", x: 320, id: "rfid-vcc", c: "#ef4444" },
-    { l: "GND", x: 351, id: "rfid-gnd", c: "#64748b" },
-    { l: "SS",  x: 382, id: "rfid-ss", c: "#a855f7" },
-    { l: "MOS", x: 413, id: "rfid-mosi", c: "#818cf8" },
-    { l: "SCK", x: 444, id: "rfid-sck", c: "#38bdf8" },
-    { l: "MIS", x: 475, id: "rfid-miso", c: "#2dd4bf" },
-    { l: "RST", x: 506, id: "rfid-rst", c: "#f472b6" },
+  drawModule(svg, 302, 20, 224, 88, "#26163a", "#a855f7", "RC522 (đúng thứ tự thật)", "IRQ (chân 5) bỏ trống", [
+    { l: "SDA", x: 318, id: "rfid-ss", c: "#a855f7" },
+    { l: "SCK", x: 345, id: "rfid-sck", c: "#38bdf8" },
+    { l: "MOS", x: 372, id: "rfid-mosi", c: "#818cf8" },
+    { l: "MIS", x: 399, id: "rfid-miso", c: "#2dd4bf" },
+    { l: "IRQ", x: 426, id: "rfid-gnd", c: "#334155" },
+    { l: "GND", x: 453, id: "rfid-gnd", c: "#64748b" },
+    { l: "RST", x: 480, id: "rfid-rst", c: "#f472b6" },
+    { l: "3V3", x: 507, id: "rfid-vcc", c: "#ef4444" },
   ]);
   drawModule(svg, 540, 20, 146, 88, "#331e10", "#fb923c", "5V Relay + LED", "Tải/Quạt (5V UNO)", [
     { l: "VCC", x: 560, id: "rly-vcc", c: "#f59e0b" },
@@ -435,13 +436,13 @@ function renderSVG() {
     { id: "ldr-r",     d: `M 260 108 L 260 ${railGndTopY}` },
     { id: "ldr-sig",   d: `M 223 108 L 223 136 L 350 136 L 350 ${espTop}` },
 
-    { id: "rfid-vcc",  d: `M 320 108 L 320 ${railPosTopY}` },
-    { id: "rfid-gnd",  d: `M 351 108 L 351 ${railGndTopY}` },
-    { id: "rfid-ss",   d: `M 382 108 L 382 144 L 740 144 L 740 ${espTop}` },
-    { id: "rfid-mosi", d: `M 413 108 L 413 151 L 810 151 L 810 ${espTop}` },
-    { id: "rfid-sck",  d: `M 444 108 L 444 158 L 880 158 L 880 ${espTop}` },
-    { id: "rfid-miso", d: `M 475 108 L 475 165 L 950 165 L 950 ${espTop}` },
-    { id: "rfid-rst",  d: `M 506 108 L 506 172 L 1020 172 L 1020 ${espTop}` },
+    { id: "rfid-ss",   d: `M 318 108 L 318 144 L 740 144 L 740 ${espTop}` },
+    { id: "rfid-sck",  d: `M 345 108 L 345 151 L 880 151 L 880 ${espTop}` },
+    { id: "rfid-mosi", d: `M 372 108 L 372 158 L 810 158 L 810 ${espTop}` },
+    { id: "rfid-miso", d: `M 399 108 L 399 165 L 950 165 L 950 ${espTop}` },
+    { id: "rfid-gnd",  d: `M 453 108 L 453 ${railGndTopY}` },
+    { id: "rfid-rst",  d: `M 480 108 L 480 172 L 1020 172 L 1020 ${espTop}` },
+    { id: "rfid-vcc",  d: `M 507 108 L 507 ${railPosTopY}` },
 
     { id: "rly-vcc",   d: `M 560 108 L 560 184 L 152 184 L 152 ${railUno5vY}` },
     { id: "rly-gnd",   d: `M 588 108 L 588 ${railGndTopY}` },
