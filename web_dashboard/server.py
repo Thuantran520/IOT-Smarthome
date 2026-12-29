@@ -259,9 +259,9 @@ def telegram_bot_loop():
                 txt = str(msg.get("text", "")).strip().lower().split()[0] if msg.get("text") else ""
                 with state_lock:
                     rc, cn = get_rfid_card_info(state.get("rfid_uid", ""))
-            state["rfid_room_code"] = rc
-            state["rfid_card_name"] = cn
-            snap = dict(state)
+                    state["rfid_room_code"] = rc
+                    state["rfid_card_name"] = cn
+                    snap = dict(state)
                 if txt == "/status":
                     send_telegram_async(format_status_html("🏠 TRẠNG THÁI SMART HOME", snap), force=True)
                 elif txt == "/lighton":
