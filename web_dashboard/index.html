@@ -250,8 +250,8 @@
         <div><div class="tile-name">Còi báo động</div><div class="tile-state" id="tileBuzSt">Tắt</div></div>
       </button>
       <button class="tile" id="tileRelay" onclick="toggleRelay()">
-        <span class="tile-icon">&#9889;</span>
-        <div><div class="tile-name">Relay (Quạt/Tải)</div><div class="tile-state" id="tileRelaySt">Đang tắt</div></div>
+        <span class="tile-icon">&#128161;</span>
+        <div><div class="tile-name">Đèn phụ (LED đơn)</div><div class="tile-state" id="tileRelaySt">Đang tắt</div></div>
       </button>
       <button class="tile" id="tileHotel" onclick="toggleHotel()">
         <span class="tile-icon">&#128179;</span>
@@ -516,7 +516,7 @@ function toggleRelay() {
   const next = !curState.relay_on;
   curState.relay_on = next;
   lockOptimistic(["relay_on"]);
-  sendCmd({ relay_on: next }, next ? "Bật Relay (Quạt/Tải)" : "Tắt Relay (Quạt/Tải)");
+  sendCmd({ relay_on: next }, next ? "Bật Đèn phụ (LED đơn)" : "Tắt Đèn phụ (LED đơn)");
   applyState(curState, true);
 }
 function toggleHotel() {

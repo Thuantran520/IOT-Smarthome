@@ -151,7 +151,7 @@
     <button class="tab" data-group="rfid">2. RC522 RFID</button>
     <button class="tab" data-group="dht">3. DHT11</button>
     <button class="tab" data-group="ldr">4. LDR + 1k&Omega;</button>
-    <button class="tab" data-group="relay">5. Relay &amp; LED đơn</button>
+    <button class="tab" data-group="relay">5. LED đơn sắc</button>
     <button class="tab" data-group="btn">6. 3 Nút nhấn</button>
     <button class="tab" data-group="rgb">7. RGB &amp; Buzzer</button>
     <button class="tab" data-group="lcd">8. LCD 1602 I2C</button>
@@ -242,11 +242,8 @@ const WIRES = [
   { id: "ldr-sig", group: "ldr", from: "LDR-1kΩ node",  to: "ESP32 GPIO 1", color: "#facc15", note: "ADC1_CH0 (không xung đột Wi-Fi)" },
   { id: "ldr-r",   group: "ldr", from: "Trở 1kΩ/10kΩ",  to: "Rail -GND",    color: "#a16207", note: "Kéo xuống GND tạo cầu phân áp" },
 
-  // 5. 5V Relay + LED don sac
-  { id: "rly-vcc", group: "relay", from: "Relay VCC", to: "UNO 5V",       color: "#f59e0b", note: "Nguồn 5V ngoài (cuộn hút ~75 mA)" },
-  { id: "rly-gnd", group: "relay", from: "Relay GND", to: "Rail -GND",    color: "#64748b", note: "Mass chung" },
-  { id: "rly-in",  group: "relay", from: "Relay IN",  to: "ESP32 GPIO 6", color: "#fb923c", note: "Điều khiển tải/quạt (kích LOW)" },
-  { id: "led-pos", group: "relay", from: "LED đơn (+) 220Ω", to: "ESP32 GPIO 7", color: "#4ade80", note: "Báo phòng đã cấp nguồn / có thẻ" },
+  // 5. LED don sac (+ 220Ohm) — da bo 5V Relay
+  { id: "led-pos", group: "relay", from: "LED đơn (+) 220Ω", to: "ESP32 GPIO 7", color: "#4ade80", note: "Đèn phụ / báo phòng đã cấp nguồn (bật theo thẻ)" },
   { id: "led-neg", group: "relay", from: "LED đơn (−)",      to: "Rail -GND",    color: "#64748b", note: "Mass chung" },
 
   // 6. 3 Physical Buttons
@@ -273,7 +270,7 @@ const WIRES = [
 ];
 
 const GROUP_NAME = {
-  power: "Nguồn", rfid: "RC522", dht: "DHT11", ldr: "LDR", relay: "Relay/LED", btn: "3 Nút", rgb: "RGB/Buzzer", lcd: "LCD I2C"
+  power: "Nguồn", rfid: "RC522", dht: "DHT11", ldr: "LDR", relay: "LED đơn", btn: "3 Nút", rgb: "RGB/Buzzer", lcd: "LCD I2C"
 };
 
 let activeGroup = "all";
@@ -327,12 +324,9 @@ function renderSVG() {
     { l: "RST", x: 480, id: "rfid-rst", c: "#f472b6" },
     { l: "3V3", x: 507, id: "rfid-vcc", c: "#ef4444" },
   ]);
-  drawModule(svg, 540, 20, 146, 88, "#331e10", "#fb923c", "5V Relay + LED", "Tải/Quạt (5V UNO)", [
-    { l: "VCC", x: 560, id: "rly-vcc", c: "#f59e0b" },
-    { l: "GND", x: 588, id: "rly-gnd", c: "#64748b" },
-    { l: "IN",  x: 616, id: "rly-in", c: "#fb923c" },
-    { l: "LED", x: 644, id: "led-pos", c: "#4ade80" },
-    { l: "L−",  x: 668, id: "led-neg", c: "#64748b" },
+  drawModule(svg, 540, 20, 146, 88, "#102d1e", "#4ade80", "LED đơn sắc", "+ Trở 220Ω (Đèn phụ)", [
+    { l: "LED+", x: 586, id: "led-pos", c: "#4ade80" },
+    { l: "GND",  x: 640, id: "led-neg", c: "#64748b" },
   ]);
   drawModule(svg, 700, 20, 198, 88, "#261b33", "#c084fc", "3 Nút Nhấn (GND)", "Chính | Đèn | Quạt", [
     { l: "B1",  x: 722, id: "btn1-sig", c: "#c084fc" },
@@ -444,11 +438,8 @@ function renderSVG() {
     { id: "rfid-rst",  d: `M 480 108 L 480 172 L 1020 172 L 1020 ${espTop}` },
     { id: "rfid-vcc",  d: `M 507 108 L 507 ${railPosTopY}` },
 
-    { id: "rly-vcc",   d: `M 560 108 L 560 184 L 152 184 L 152 ${railUno5vY}` },
-    { id: "rly-gnd",   d: `M 588 108 L 588 ${railGndTopY}` },
-    { id: "rly-in",    d: `M 616 108 L 616 132 L 470 132 L 470 ${espTop}` },
-    { id: "led-pos",   d: `M 644 108 L 644 139 L 530 139 L 530 ${espTop}` },
-    { id: "led-neg",   d: `M 668 108 L 668 ${railGndTopY}` },
+    { id: "led-pos",   d: `M 586 108 L 586 139 L 530 139 L 530 ${espTop}` },
+    { id: "led-neg",   d: `M 640 108 L 640 ${railGndTopY}` },
 
     { id: "btn1-gnd",  d: `M 750 108 L 750 ${railGndTopY}` },
     { id: "btn2-gnd",  d: `M 814 108 L 814 ${railGndTopY}` },

@@ -16,9 +16,7 @@ constexpr int PIN_BTN_LIGHT   = 14;  // Cong tac Den phong RGB (can dat the RFID
 constexpr int PIN_BTN_RELAY   = 38;  // Cong tac Quat/Tai Relay (can dat the RFID de bat!)
 
 // Co cau chap hanh
-constexpr int PIN_RELAY       = 6;   // 5V Relay kenh tai (quat/den phong) - VCC lay 5V UNO chung GND
-constexpr int PIN_LED_ROOM    = 7;   // LED don sac (+ 220Ohm) bao nguon phong / trang thai the tu
-constexpr bool RELAY_ACTIVE_LOW = true; // Module relay xanh pho bien kich muc LOW (doi false neu kich HIGH)
+constexpr int PIN_LED_ROOM    = 7;   // LED don sac (+ 220Ohm) bao nguon phong / den phu (can dat the RFID)
 constexpr int PIN_RGB_R       = 15;  // RGB LED kenh Do (PWM)
 constexpr int PIN_RGB_G       = 16;  // RGB LED kenh Xanh la (PWM)
 constexpr int PIN_RGB_B       = 17;  // RGB LED kenh Xanh duong (PWM)

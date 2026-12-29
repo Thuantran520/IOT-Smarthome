@@ -156,8 +156,7 @@ void loadRfidPrefs() {
 }
 
 void applyRelay(bool on) {
-  bool level = RELAY_ACTIVE_LOW ? !on : on;
-  digitalWrite(PIN_RELAY, level ? HIGH : LOW);
+  // Da bo module 5V Relay -> chi dieu khien LED don sac (GPIO 7 + 220Ohm)
   digitalWrite(PIN_LED_ROOM, on ? HIGH : LOW);
 }
 
@@ -817,7 +816,7 @@ void handleSerial() {
         manualRelay = !manualRelay;
         relayOn = manualRelay;
         applyRelay(relayOn);
-        Serial.printf("[RELAY] Trang thai Relay (GPIO %d): %s\n", PIN_RELAY, relayOn ? "ON" : "OFF");
+        Serial.printf("[LED-PHU] Trang thai LED don sac (GPIO %d): %s\n", PIN_LED_ROOM, relayOn ? "ON" : "OFF");
       } else if (serialBuf.equalsIgnoreCase("factoryreset")) {
         factoryResetAndRestart();
       } else if (serialBuf.equalsIgnoreCase("calreset")) {
@@ -1494,7 +1493,6 @@ void setup() {
   delay(800);
 
   pinMode(PIN_LED_STATUS, OUTPUT);
-  pinMode(PIN_RELAY, OUTPUT);
   pinMode(PIN_LED_ROOM, OUTPUT);
   applyRelay(false);
   pinMode(PIN_BUZZER, OUTPUT);
