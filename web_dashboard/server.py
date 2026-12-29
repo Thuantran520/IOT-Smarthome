@@ -88,6 +88,9 @@ state = {
     "ldr_dk_raw": 4095,
     "ldr_br_raw": 0,
     "auto_need_pir": True,
+    "auto_led1": True,
+    "auto_led2": False,
+    "auto_led3": False,
     "tg_enabled": False,
     "rssi": 0,
     "uptime_s": 0,
@@ -404,7 +407,7 @@ def validate_cmd(cmd: object) -> tuple[dict | None, str]:
             if v not in ("auto", "manual"):
                 return None, "invalid mode"
             clean[k] = v
-        elif k in ("armed", "light_on", "relay_on", "led3_on", "hotel_mode", "rfid_learn", "rfid_clear", "buzzer", "sched_enabled", "auto_need_pir"):
+        elif k in ("armed", "light_on", "relay_on", "led3_on", "hotel_mode", "rfid_learn", "rfid_clear", "buzzer", "sched_enabled", "auto_need_pir", "auto_led1", "auto_led2", "auto_led3"):
             if not isinstance(v, bool):
                 return None, f"{k} must be bool"
             clean[k] = v
@@ -540,6 +543,7 @@ def start_mqtt():
                 "time_str", "night_sched", "auto_reason",
                 "sched_enabled", "on_h", "on_m", "off_h", "off_m",
                 "ldr_dark", "ldr_bright", "ldr_dk_raw", "ldr_br_raw", "auto_need_pir",
+                "auto_led1", "auto_led2", "auto_led3",
                 "rssi", "uptime_s",
             ):
                 if k in obj:
@@ -751,7 +755,7 @@ class Handler(BaseHTTPRequestHandler):
             with state_lock:
                 for k in ("mode", "armed", "light_on", "r", "g", "b", "buzzer",
                           "sched_enabled", "on_h", "on_m", "off_h", "off_m",
-                          "ldr_dark", "ldr_bright", "auto_need_pir"):
+                          "ldr_dark", "ldr_bright", "auto_need_pir", "auto_led1", "auto_led2", "auto_led3"):
                     if k in cmd:
                         state[k] = cmd[k]
             mqtt_client.publish(TOPIC_CMD, json.dumps(cmd))

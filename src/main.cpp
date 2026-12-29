@@ -105,6 +105,9 @@ uint8_t ldrBrightPct   = LDR_BRIGHT_OFF_PCT;
 uint16_t ldrDarkRaw    = 4095;    // Moc raw khi TOI (0%), hieu chuan luu NVS (ho tro man hinh PC)
 uint16_t ldrBrightRaw  = 0;       // Moc raw khi SANG (100%), hieu chuan luu NVS
 bool    autoNeedPir    = true;    // true: Toi + Co nguoi | false: Chi can Toi la bat den ngay
+bool    autoLed1       = true;    // Tu dong bat Den 1 (GPIO 7) khi troi toi
+bool    autoLed2       = false;   // Tu dong bat Den 2 (GPIO 6) khi troi toi
+bool    autoLed3       = false;   // Tu dong bat Den 3 (GPIO 39) khi troi toi
 bool    isNightSched   = false;
 int8_t  simHour        = -1;      // -1 = dung gio that NTP, >=0 = gia lap gio de demo (vd: 18)
 int     curHour        = 0;
@@ -124,6 +127,9 @@ void saveSchedulePrefs() {
   prefs.putUShort("dk_raw", ldrDarkRaw);
   prefs.putUShort("br_raw", ldrBrightRaw);
   prefs.putBool("need_pir", autoNeedPir);
+  prefs.putBool("auto_l1", autoLed1);
+  prefs.putBool("auto_l2", autoLed2);
+  prefs.putBool("auto_l3", autoLed3);
   prefs.end();
 }
 
@@ -139,6 +145,9 @@ void loadSchedulePrefs() {
   ldrDarkRaw   = prefs.getUShort("dk_raw", 4095);
   ldrBrightRaw = prefs.getUShort("br_raw", 0);
   autoNeedPir  = prefs.getBool("need_pir", true);
+  autoLed1     = prefs.getBool("auto_l1", true);
+  autoLed2     = prefs.getBool("auto_l2", false);
+  autoLed3     = prefs.getBool("auto_l3", false);
   prefs.end();
 }
 
@@ -249,11 +258,16 @@ void updateRfid(unsigned long now) {
       if (roomState != "occupied") {
         roomState = "occupied";
         if (hotelMode && wasInactive) {
-          relayOn = true;
-          lightOn = true;
-          led3On = true;
-          manualRelay = true;
-          manualLed3 = true;
+          if (currentMode == "auto") {
+            manualRelay = false;
+            manualLed3 = false;
+          } else {
+            relayOn = true;
+            lightOn = true;
+            led3On = true;
+            manualRelay = true;
+            manualLed3 = true;
+          }
           armed = false;
           rgbR = 255; rgbG = 220; rgbB = 180;
           colorName = "AM AP";
@@ -1209,18 +1223,17 @@ void updateActuators(unsigned long now) {
     armed = false;
     autoReason = "PHONG_TRONG";
   } else if (currentMode == "auto") {
+    bool autoTrigger = (isNightSched || isDarkState);
     if (isNightSched) {
-      lightOn = true;
       autoReason = "LICH_GIO";
     } else if (isDarkState) {
-      lightOn = true;
       autoReason = "LDR_TOI";
     } else {
-      lightOn = false;
       autoReason = "OFF";
     }
-    relayOn = manualRelay || overheatAlarm;
-    led3On = manualLed3;
+    lightOn = autoTrigger && autoLed1;
+    relayOn = manualRelay || overheatAlarm || (autoTrigger && autoLed2);
+    led3On  = manualLed3 || (autoTrigger && autoLed3);
   } else {
     autoReason = "MANUAL";
     relayOn = manualRelay || overheatAlarm;
@@ -1313,6 +1326,9 @@ void publishTelemetry() {
   doc["ldr_dk_raw"]    = ldrDarkRaw;
   doc["ldr_br_raw"]    = ldrBrightRaw;
   doc["auto_need_pir"] = autoNeedPir;
+  doc["auto_led1"]     = autoLed1;
+  doc["auto_led2"]     = autoLed2;
+  doc["auto_led3"]     = autoLed3;
   doc["rssi"]          = (WiFi.status() == WL_CONNECTED) ? WiFi.RSSI() : 0;
   doc["uptime_s"]      = millis() / 1000;
 
@@ -1425,6 +1441,9 @@ void handleMqttMsg(char* topic, byte* payload, unsigned int length) {
   if (doc["ldr_bright"].is<int>()) { ldrBrightPct = (uint8_t)constrain(doc["ldr_bright"].as<int>(), 10, 98); schedChanged = true; }
   if (ldrBrightPct < ldrDarkPct + 5) ldrBrightPct = (uint8_t)min(98, ldrDarkPct + 5);
   if (doc["auto_need_pir"].is<bool>()) { autoNeedPir = doc["auto_need_pir"].as<bool>(); schedChanged = true; }
+  if (doc["auto_led1"].is<bool>())     { autoLed1    = doc["auto_led1"].as<bool>();     schedChanged = true; }
+  if (doc["auto_led2"].is<bool>())     { autoLed2    = doc["auto_led2"].as<bool>();     schedChanged = true; }
+  if (doc["auto_led3"].is<bool>())     { autoLed3    = doc["auto_led3"].as<bool>();     schedChanged = true; }
   if (doc["ldr_cal"].is<const char*>()) {
     String cal = doc["ldr_cal"].as<const char*>();
     if (cal == "dark") {

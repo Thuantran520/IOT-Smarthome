@@ -305,7 +305,19 @@
         <div><div class="field-label">Tắt đèn khi sáng &ge; (%)</div><div class="field-sub">Trời sáng hẳn (chống nháy)</div></div>
         <input type="number" id="ldrBright" min="10" max="98" value="50" style="width:86px;text-align:center;" />
       </div>
-      <button class="btn primary" onclick="saveLdrRule()">Lưu Ngưỡng Ánh Sáng</button>
+      <div class="field">
+        <div><div class="field-label">Tự bật Đèn 1 — Phòng chính (GPIO 7)</div><div class="field-sub">Bật khi trời tối ở chế độ AUTO</div></div>
+        <input type="checkbox" class="switch" id="autoLed1" checked />
+      </div>
+      <div class="field">
+        <div><div class="field-label">Tự bật Đèn 2 — Đèn bàn (GPIO 6)</div><div class="field-sub">Bật khi trời tối ở chế độ AUTO</div></div>
+        <input type="checkbox" class="switch" id="autoLed2" />
+      </div>
+      <div class="field">
+        <div><div class="field-label">Tự bật Đèn 3 — Hành lang (GPIO 39)</div><div class="field-sub">Bật khi trời tối ở chế độ AUTO</div></div>
+        <input type="checkbox" class="switch" id="autoLed3" />
+      </div>
+      <button class="btn primary" onclick="saveLdrRule()">Lưu Ngưỡng &amp; Chọn Đèn Tự Động</button>
       <div class="field-sub" id="ldrRuleStatus" style="margin-top:8px;">Ngưỡng hiện tại: --</div>
       <div class="field-sub" id="ldrCalStatus" style="margin-top:6px;">Hiệu chuẩn phòng: Mặc định • raw: --</div>
       <div class="btn-row">
@@ -540,9 +552,12 @@ function saveLdrRule() {
   const dk = Math.max(5, Math.min(90, parseInt(document.getElementById("ldrDark").value || "35", 10)));
   let br = Math.max(10, Math.min(98, parseInt(document.getElementById("ldrBright").value || "50", 10)));
   if (br < dk + 5) br = Math.min(98, dk + 5);
+  const l1 = document.getElementById("autoLed1").checked;
+  const l2 = document.getElementById("autoLed2").checked;
+  const l3 = document.getElementById("autoLed3").checked;
   document.getElementById("ldrDark").value = dk;
   document.getElementById("ldrBright").value = br;
-  sendCmd({ ldr_dark: dk, ldr_bright: br, auto_need_pir: false }, "Đã lưu ngưỡng LDR");
+  sendCmd({ ldr_dark: dk, ldr_bright: br, auto_need_pir: false, auto_led1: l1, auto_led2: l2, auto_led3: l3 }, "Đã lưu ngưỡng LDR & chọn đèn");
 }
 
 function saveTelegram() {
@@ -647,7 +662,8 @@ function applyState(s, fromOptimistic = false) {
 
   if (s.on_h !== undefined) {
     setText("schedStatus", `${s.sched_enabled ? "Bật" : "Tắt"} • ${pad2(s.on_h)}:${pad2(s.on_m)} → ${pad2(s.off_h)}:${pad2(s.off_m)}`);
-    setText("ldrRuleStatus", `Đang lưu: Bật ≤ ${dkPct}% / Tắt ≥ ${brPct}%`);
+    const autoList = [s.auto_led1 !== false ? "1" : null, s.auto_led2 ? "2" : null, s.auto_led3 ? "3" : null].filter(Boolean);
+    setText("ldrRuleStatus", `Đang lưu: Bật ≤ ${dkPct}% / Tắt ≥ ${brPct}% • Đèn AUTO: ${autoList.length ? "Đèn " + autoList.join(", ") : "Không"}`);
     const isDefaultCal = ((s.ldr_dk_raw ?? 4095) === 4095 && (s.ldr_br_raw ?? 0) === 0);
     setText("ldrCalStatus", isDefaultCal
       ? `Hiệu chuẩn: Mặc định • raw: ${raw}`
@@ -659,6 +675,9 @@ function applyState(s, fromOptimistic = false) {
       document.getElementById("offTime").value = `${pad2(s.off_h)}:${pad2(s.off_m)}`;
       document.getElementById("ldrDark").value = dkPct;
       document.getElementById("ldrBright").value = brPct;
+      document.getElementById("autoLed1").checked = (s.auto_led1 !== false);
+      document.getElementById("autoLed2").checked = !!s.auto_led2;
+      document.getElementById("autoLed3").checked = !!s.auto_led3;
       document.getElementById("tgEn").checked = !!s.tg_enabled;
     }
   }
