@@ -796,9 +796,11 @@ function applyState(s, fromOptimistic = false) {
   const locked = s.hotel_mode && !s.card_present && s.room_state !== "occupied";
   const rLabel = s.room_state === "grace" ? `Đếm ngược ${s.grace_s || 0}s` : (s.room_state === "occupied" ? "ĐÃ MỞ KHÓA" : "ĐANG KHÓA");
   const pv = document.getElementById("pirVal");
-  setText("pirVal", s.hotel_mode ? rLabel : "TỰ DO");
+  const rcTitle = (!locked && s.rfid_room_code) ? `${s.rfid_room_code} • ${s.room_state === "grace" ? s.grace_s + "s" : "ĐÃ MỞ"}` : (s.hotel_mode ? rLabel : "TỰ DO");
+  setText("pirVal", rcTitle);
   pv.style.color = s.room_state === "grace" ? "#b45309" : (locked ? "#dc2626" : "#15803d");
-  setText("reasonSub", `Lý do: ${s.auto_reason || "OFF"}`);
+  const cardSub = (!locked && s.rfid_card_name) ? `${s.rfid_card_name} • ` : "";
+  setText("reasonSub", `${cardSub}${s.auto_reason || "OFF"}`);
 
   const tl = document.getElementById("tileLight");
   tl.className = "tile" + (s.light_on ? " on-amber" : "");
