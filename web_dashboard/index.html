@@ -270,15 +270,16 @@
         <button class="btn" onclick="sendCmd({rfid_clear:true}, 'Đã xóa toàn bộ thẻ đã lưu')">Xóa thẻ</button>
       </div>
       <div style="margin-top:14px;padding:12px;background:#f8fafc;border:2px solid #cbd5e1;border-radius:12px;">
-        <div class="field-label" style="margin-bottom:8px;">Gán Mã phòng &amp; Tên cho thẻ RFID</div>
+        <div class="field-label" style="margin-bottom:8px;">Tạo mã số thẻ &amp; Gán Mã phòng / Tên</div>
         <div style="display:grid;grid-template-columns:1fr 1fr 1.4fr;gap:8px;">
-          <input type="text" id="cardUidIn" placeholder="UID thẻ (vd: 1B066063)" style="margin-top:0;" />
+          <input type="text" id="cardUidIn" placeholder="Mã thẻ UID (vd: 1B066063)" style="margin-top:0;" />
           <input type="text" id="cardRoomIn" placeholder="Mã phòng (vd: P.101)" style="margin-top:0;" />
           <input type="text" id="cardNameIn" placeholder="Tên thẻ / Khách (vd: VIP 1)" style="margin-top:0;" />
         </div>
-        <div class="btn-row">
-          <button class="btn primary" onclick="saveRfidCard()">&#128190; Lưu Mã phòng &amp; Tên thẻ</button>
-          <button class="btn" onclick="fillCurrentUid()">Lấy UID đang quẹt</button>
+        <div class="btn-row" style="grid-template-columns:1fr 1fr 1.3fr;">
+          <button class="btn" onclick="generateCardUid()">&#127922; Tạo mã thẻ</button>
+          <button class="btn" onclick="fillCurrentUid()">Lấy UID quẹt</button>
+          <button class="btn primary" onclick="saveRfidCard()">&#128190; Lưu &amp; Cấp quyền ESP32</button>
         </div>
         <div id="rfidCardsList" style="margin-top:10px;font-size:0.9rem;"></div>
       </div>
@@ -583,6 +584,14 @@ function toggleHotel() {
 }
 
 function pad2(n) { return String(n ?? 0).padStart(2, "0"); }
+function generateCardUid() {
+  const bytes = new Uint8Array(4);
+  crypto.getRandomValues(bytes);
+  const uid = Array.from(bytes, b => b.toString(16).padStart(2, "0").toUpperCase()).join("");
+  document.getElementById("cardUidIn").value = uid;
+  showToast("Đã tạo mã thẻ mới: " + uid);
+}
+
 function fillCurrentUid() {
   if (curState.rfid_uid) {
     document.getElementById("cardUidIn").value = curState.rfid_uid;
@@ -622,14 +631,19 @@ function saveRfidCard() {
   const uid = document.getElementById("cardUidIn").value.trim().toUpperCase();
   const room_code = document.getElementById("cardRoomIn").value.trim();
   const card_name = document.getElementById("cardNameIn").value.trim();
-  if (!uid || !room_code) { showToast("Hãy nhập UID thẻ và Mã phòng!"); return; }
+  if (!uid || !room_code) { showToast("Hãy nhập hoặc tạo Mã thẻ và Mã phòng!"); return; }
+  if (!/^[0-9A-F]{4,16}$/.test(uid)) { showToast("Mã thẻ UID phải là 4-16 ký tự Hex (0-9, A-F)!"); return; }
   fetch("/api/rfid-cards", {
     method: "POST",
     headers: getAuthHeaders(),
     body: JSON.stringify({ action: "save", uid, room_code, card_name }),
   }).then(r => r.json()).then(d => {
-    if (d.ok) { showToast(`Đã lưu ${room_code} (${uid})`); loadRfidCards(); loadRfidLogs(); }
-    else showToast(d.error || "Lỗi lưu thẻ!");
+    if (d.ok) {
+      sendCmd({ rfid_add: uid });
+      showToast(`Đã tạo & cấp quyền ${room_code} (${uid}) lên ESP32!`);
+      loadRfidCards();
+      loadRfidLogs();
+    } else showToast(d.error || "Lỗi lưu thẻ!");
   }).catch(() => showToast("Lỗi kết nối server!"));
 }
 
@@ -638,7 +652,11 @@ function deleteRfidCard(uid) {
     method: "POST",
     headers: getAuthHeaders(),
     body: JSON.stringify({ action: "delete", uid }),
-  }).then(() => { showToast("Đã xóa gán phòng " + uid); loadRfidCards(); }).catch(() => {});
+  }).then(() => {
+    sendCmd({ rfid_remove: uid });
+    showToast("Đã xóa thẻ " + uid);
+    loadRfidCards();
+  }).catch(() => {});
 }
 
 function exportRfidExcel() {
@@ -785,8 +803,9 @@ function applyState(s, fromOptimistic = false) {
     setText("tileLed3St", "🔒 Cần đặt thẻ RFID");
   }
   const roomTag = s.rfid_room_code ? ` • Phòng ${s.rfid_room_code}${s.rfid_card_name ? " (" + s.rfid_card_name + ")" : ""}` : "";
+  const authList = [s.uid1, s.uid2].filter(Boolean).join(", ");
   setText("rfidStatus", s.rfid_ok
-    ? `RC522: Sẵn sàng • ${s.rfid_learn ? "ĐANG CHỜ QUẸT THẺ MỚI..." : rLabel}${s.rfid_uid ? " • UID: " + s.rfid_uid : ""}${roomTag}`
+    ? `RC522: Sẵn sàng • ${s.rfid_learn ? "ĐANG CHỜ QUẸT THẺ MỚI..." : rLabel}${s.rfid_uid ? " • UID: " + s.rfid_uid : ""}${roomTag}${authList ? " • Thẻ ESP32: [" + authList + "]" : ""}`
     : "RC522: Chưa kết nối (SS=10, MOSI=11, SCK=12, MISO=13, RST=21)");
   const uidIn = document.getElementById("cardUidIn");
   if (uidIn && !uidIn.value && s.rfid_uid) uidIn.value = s.rfid_uid;

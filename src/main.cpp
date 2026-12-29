@@ -1323,6 +1323,8 @@ void publishTelemetry() {
   doc["card_present"] = cardPresent;
   doc["grace_s"]     = graceLeftS;
   doc["rfid_uid"]    = lastCardUid;
+  doc["uid1"]        = savedUid1;
+  doc["uid2"]        = savedUid2;
   doc["rfid_event"]  = rfidEvent;
   doc["r"]           = rgbR;
   doc["g"]           = rgbG;
@@ -1439,6 +1441,32 @@ void handleMqttMsg(char* topic, byte* payload, unsigned int length) {
   if (doc["rfid_clear"].is<bool>() && doc["rfid_clear"].as<bool>()) {
     savedUid1 = ""; savedUid2 = ""; saveRfidPrefs();
     Serial.println("[RFID] Da xoa danh sach the da luu!");
+  }
+  if (doc["rfid_add"].is<const char*>()) {
+    String u = String(doc["rfid_add"].as<const char*>());
+    u.trim(); u.toUpperCase();
+    if (u.length() >= 4 && u.length() <= 16) {
+      if (savedUid1 != u && savedUid2 != u) {
+        if (!savedUid1.length()) savedUid1 = u;
+        else savedUid2 = u;
+        saveRfidPrefs();
+      }
+      lastCardUid = u;
+      rfidEvent = "learned";
+      lastEventSentAt = millis();
+      triggerShortBeep(90);
+      Serial.printf("[RFID-ADD] Da tao/cap quyen the %s (UID1=%s, UID2=%s)\n",
+                    u.c_str(), savedUid1.c_str(), savedUid2.c_str());
+    }
+  }
+  if (doc["rfid_remove"].is<const char*>()) {
+    String u = String(doc["rfid_remove"].as<const char*>());
+    u.trim(); u.toUpperCase();
+    if (savedUid1 == u) savedUid1 = "";
+    if (savedUid2 == u) savedUid2 = "";
+    saveRfidPrefs();
+    Serial.printf("[RFID-DEL] Da go quyen the %s (UID1=%s, UID2=%s)\n",
+                  u.c_str(), savedUid1.c_str(), savedUid2.c_str());
   }
   if (doc["r"].is<int>()) rgbR = constrain(doc["r"].as<int>(), 0, 255);
   if (doc["g"].is<int>()) rgbG = constrain(doc["g"].as<int>(), 0, 255);

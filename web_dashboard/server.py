@@ -72,6 +72,8 @@ state = {
     "card_present": False,
     "grace_s": 0,
     "rfid_uid": "",
+    "uid1": "",
+    "uid2": "",
     "rfid_room_code": "",
     "rfid_card_name": "",
     "rfid_event": "",
@@ -802,6 +804,13 @@ def validate_cmd(cmd: object) -> tuple[dict | None, str]:
             if not isinstance(v, int) or isinstance(v, bool) or not (10 <= v <= 98):
                 return None, "ldr_bright out of range 10..98"
             clean[k] = v
+        elif k in ("rfid_add", "rfid_remove"):
+            if not isinstance(v, str):
+                return None, f"{k} must be hex string"
+            u = v.strip().upper()
+            if not (4 <= len(u) <= 16) or any(ch not in "0123456789ABCDEF" for ch in u):
+                return None, f"{k} invalid hex UID"
+            clean[k] = u
         elif k == "ldr_cal":
             if v not in ("dark", "bright", "reset"):
                 return None, "invalid ldr_cal"
@@ -909,7 +918,7 @@ def start_mqtt():
                 "mode", "armed", "temp_c", "hum_pct", "dht_ok", "ldr_raw", "ldr_pct",
                 "is_dark", "pir_motion", "pir_state", "pir_stuck", "light_on",
                 "relay_on", "led3_on", "hotel_mode", "room_state", "rfid_ok", "rfid_learn",
-                "card_present", "grace_s", "rfid_uid", "rfid_event",
+                "card_present", "grace_s", "rfid_uid", "uid1", "uid2", "rfid_event",
                 "r", "g", "b", "buzzer", "alarm_heat", "alarm_pir",
                 "time_str", "night_sched", "auto_reason",
                 "sched_enabled", "on_h", "on_m", "off_h", "off_m",
