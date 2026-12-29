@@ -1174,9 +1174,9 @@ class Handler(BaseHTTPRequestHandler):
                 elif action == "test":
                     with state_lock:
                         rc, cn = get_rfid_card_info(state.get("rfid_uid", ""))
-            state["rfid_room_code"] = rc
-            state["rfid_card_name"] = cn
-            snap = dict(state)
+                        state["rfid_room_code"] = rc
+                        state["rfid_card_name"] = cn
+                        snap = dict(state)
                     send_telegram_async(
                         format_status_html("✅ KẾT NỐI TELEGRAM THÀNH CÔNG", snap, "Gõ /help để xem danh sách lệnh điều khiển từ xa."),
                         force=True,
