@@ -69,14 +69,15 @@ Mở trình duyệt: **http://localhost:8080**
 
 *(Nếu chạy Mosquitto trên máy khác, đặt biến môi trường `MQTT_BROKER` trước khi chạy `server.py`.)*
 
-## 4. Tính năng chính
-- **Non-blocking `millis()`**, tự kết nối lại Wi-Fi & MQTT, phát hiện và báo lỗi cảm biến (`DHT11` / `PIR stuck`).
+## 4. Tính năng chính (SmartHotel IoT)
+- **Non-blocking `millis()`**, tự kết nối lại Wi-Fi & MQTT, phát hiện và báo lỗi cảm biến (`DHT11`, thẻ lạ `RC522`).
+- **Khóa phòng Khách sạn RFID (`RC522`)**: Chưa đặt thẻ hợp lệ → khóa toàn bộ 3 đèn & 3 nút bấm; rút thẻ → đếm ngược `10 giây` rồi tự ngắt điện.
 - **2 chế độ `AUTO` / `MANUAL`:**
-  - `AUTO`: lịch bật/tắt theo **NTP (GMT+7)** + ngưỡng ánh sáng **hysteresis** (đều lưu bền vững trong **Flash NVS**) + tùy chọn kết hợp `PIR`.
-  - `MANUAL`: **nút nhấn tại chỗ (`debounce 50ms`)** xoay vòng `ĐỎ → XANH LÁ → XANH DƯƠNG → TẮT → TỰ ĐỘNG` và điều khiển từ xa qua Web App.
-- **Cơ sở dữ liệu SQLite** (`web_dashboard/smarthome.db`, gitignored) + **biểu đồ lịch sử SVG** (chạy offline).
-- **Cảnh báo Telegram Bot** (cooldown `30s`) khi quá nhiệt, có xâm nhập `PIR` hoặc lỗi cảm biến.
+  - `AUTO`: lịch bật/tắt theo **NTP (GMT+7)** + ngưỡng ánh sáng **hysteresis** + tùy chọn từng đèn (`Đèn 1 / Đèn 2 / Đèn 3`) lưu bền vững trong **Flash NVS**.
+  - `MANUAL`: **3 nút nhấn tại chỗ (`debounce 15ms`)** điều khiển độc lập 3 LED (`GPIO 7, 6, 39`) và đồng bộ 2 chiều qua Web App.
+- **Cơ sở dữ liệu SQLite & Xuất Excel (`.xlsx`)**: Lưu lịch sử cảm biến (`telemetry`), ánh xạ thẻ sang **Mã phòng & Tên thẻ (`rfid_cards`)**, lịch sử **Check-in / Check-out (`rfid_logs`)** và xuất báo cáo Excel 2 sheet.
+- **Cảnh báo Telegram Bot** (HTML + lệnh `/status`, `/lighton`...) và **Captive Portal `SmartHome-Setup` (`192.168.4.1`)** (xem thêm `LAPTOP_DEMO_GUIDE.md`).
 - **Bảo mật:** toàn bộ thông tin nhạy cảm (`secrets.h`, `telegram_config.json`, `smarthome.db`) được chặn bởi `.gitignore`.
 
 ## 5. Tài liệu & Giấy phép thư viện
-- `PubSubClient` (MIT), `ArduinoJson` (MIT), `DHT sensor library` (MIT), `Adafruit Unified Sensor` (Apache-2.0), `LiquidCrystal_I2C` (MIT), `paho-mqtt` (EPL/EDL).
+- `PubSubClient` (MIT), `ArduinoJson` (MIT), `DHT sensor library` (MIT), `Adafruit Unified Sensor` (Apache-2.0), `LiquidCrystal_I2C` (MIT), `MFRC522` (Unlicense), `paho-mqtt` (EPL/EDL).
