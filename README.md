@@ -81,3 +81,7 @@ Mở trình duyệt: **http://localhost:8080**
 
 ## 5. Tài liệu & Giấy phép thư viện
 - `PubSubClient` (MIT), `ArduinoJson` (MIT), `DHT sensor library` (MIT), `Adafruit Unified Sensor` (Apache-2.0), `LiquidCrystal_I2C` (MIT), `MFRC522` (Unlicense), `paho-mqtt` (EPL/EDL).
+
+## 6. Nhóm thực hiện
+- **Nhóm 4T** — Lớp `23BITV01` | Học phần `076275` (NTTU – NIIE)
+- Thành viên GitHub: `@Thuantran520`, `@PhamVanThu0602`, `@thanhtai1811`, `@nchamcutii`
